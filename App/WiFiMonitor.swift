@@ -107,6 +107,8 @@ struct WiFiSnapshot: Equatable {
     var dnsServers: [String] = []
     /// Name of an active wired or USB interface (en5, en7, ...) when Wi-Fi is off.
     var wiredInterface: String?
+    /// False when macOS reports no usable network path at all (Wi-Fi or wired).
+    var hasNetwork = true
 
     /// Changes when the band, security or access point changes.
     var postureKey: String {
@@ -596,6 +598,7 @@ final class WiFiMonitor {
         defer { refreshing = false }
         var snapshot = readWiFi()
         snapshot.wiredInterface = wiredInterface(whileWiFiOn: snapshot.poweredOn)
+        snapshot.hasNetwork = lastPath.map { $0.status == .satisfied } ?? true
         snapshot.dnsServers = await DNSReader.current()
         onUpdate?(snapshot)
     }
@@ -701,6 +704,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var lanGuardNotice: String?
     @Published private(set) var sweepState: SweepState = .idle
     @Published private(set) var reconnectNotice: String?
+    @Published private(set) var showRates = false
+    @Published private(set) var rate: NetworkRate?
     @Published private(set) var flipperState: FlipperState = .off
     @Published private(set) var flipperEnabled = false
 
@@ -715,6 +720,8 @@ final class AppModel: ObservableObject {
     private var lastPostureKey: String?
     private var lastDNSKey: String?
     private var sweepTask: Task<Void, Never>?
+    private var rateTask: Task<Void, Never>?
+    private var rateSampler = NetworkRateSampler()
     private var started = false
 
     init(defaults: UserDefaults = .standard, postsNotifications: Bool = true) {
@@ -756,11 +763,15 @@ final class AppModel: ObservableObject {
         if defaults.bool(forKey: "netguard.flipper") {
             setFlipperEnabled(true)
         }
+        if defaults.bool(forKey: "netguard.showRates") {
+            setShowRates(true)
+        }
     }
 
     /// Stops every child process. Called when the app quits.
     func shutdown() {
         sweepTask?.cancel()
+        rateTask?.cancel()
         tshark.terminateAll()
         flipper.shutdown()
         wifi.stop()
@@ -878,6 +889,31 @@ final class AppModel: ObservableObject {
         tshark.startLANGuard(interface: snapshot.interfaceName)
         lanGuardOn = true
         defaults.set(true, forKey: "netguard.lanGuard")
+    }
+
+    /// Shows live upload and download speed next to the shield, once a second.
+    func setShowRates(_ on: Bool) {
+        showRates = on
+        defaults.set(on, forKey: "netguard.showRates")
+        rateTask?.cancel()
+        rateTask = nil
+        rate = nil
+        guard on else { return }
+        rateSampler = NetworkRateSampler()
+        rateTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if let next = self.rateSampler.update(InterfaceCounters.read(), at: Date()) {
+                    self.rate = next
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    /// The menu bar item: the shield, with speed or a no-network symbol beside it.
+    var menuBarImage: NSImage {
+        MenuBarLabel.image(badge: badge, showRate: showRates, rate: rate, noNetwork: !snapshot.hasNetwork)
     }
 
     func setFlipperEnabled(_ on: Bool) {

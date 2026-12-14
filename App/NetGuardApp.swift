@@ -19,9 +19,9 @@ struct NetGuardApp: App {
             MenuBarView()
                 .environmentObject(model)
         } label: {
-            // The two-tone shield. See Badge.menuBarImage for why this is an
-            // NSImage with palette colors.
-            Image(nsImage: model.badge.menuBarImage)
+            // The two-tone shield, with live speed beside it when switched on.
+            // See Badge.menuBarImage for why this is an NSImage.
+            Image(nsImage: model.menuBarImage)
         }
         .menuBarExtraStyle(.window)
     }

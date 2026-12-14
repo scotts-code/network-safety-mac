@@ -320,3 +320,74 @@ final class AlertCenterTests: XCTestCase {
         XCTAssertFalse(center.hasActiveThreat())
     }
 }
+
+
+final class NetworkRateTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 1_000)
+
+    func testFirstSampleIsOnlyABaseline() {
+        var sampler = NetworkRateSampler()
+        XCTAssertNil(sampler.update(["en0": InterfaceCounter(received: 100, sent: 100)], at: start))
+    }
+
+    func testRateIsBytesPerSecond() {
+        var sampler = NetworkRateSampler()
+        _ = sampler.update(["en0": InterfaceCounter(received: 100, sent: 100)], at: start)
+        let rate = sampler.update(["en0": InterfaceCounter(received: 2148, sent: 1124)], at: start.addingTimeInterval(2))
+        XCTAssertEqual(rate?.down, 1024)
+        XCTAssertEqual(rate?.up, 512)
+    }
+
+    func testWiredAndWirelessAreAdded() {
+        var sampler = NetworkRateSampler()
+        _ = sampler.update(
+            ["en0": InterfaceCounter(received: 0, sent: 0), "en5": InterfaceCounter(received: 0, sent: 0)],
+            at: start
+        )
+        let rate = sampler.update(
+            ["en0": InterfaceCounter(received: 1000, sent: 10), "en5": InterfaceCounter(received: 3000, sent: 20)],
+            at: start.addingTimeInterval(1)
+        )
+        XCTAssertEqual(rate?.down, 4000)
+        XCTAssertEqual(rate?.up, 30)
+    }
+
+    func testCounterWrapIsCounted() {
+        var sampler = NetworkRateSampler()
+        _ = sampler.update(["en0": InterfaceCounter(received: UInt32.max - 99, sent: 0)], at: start)
+        let rate = sampler.update(["en0": InterfaceCounter(received: 100, sent: 0)], at: start.addingTimeInterval(1))
+        XCTAssertEqual(rate?.down, 200)
+    }
+
+    func testCounterResetIsNotASpike() {
+        var sampler = NetworkRateSampler()
+        _ = sampler.update(["en0": InterfaceCounter(received: 2_000_000_000, sent: 0)], at: start)
+        let rate = sampler.update(["en0": InterfaceCounter(received: 500, sent: 0)], at: start.addingTimeInterval(1))
+        XCTAssertEqual(rate?.down, 0)
+    }
+
+    func testNewInterfaceIsOnlyABaseline() {
+        var sampler = NetworkRateSampler()
+        _ = sampler.update(["en0": InterfaceCounter(received: 0, sent: 0)], at: start)
+        let rate = sampler.update(
+            ["en0": InterfaceCounter(received: 0, sent: 0), "en5": InterfaceCounter(received: 9_000_000, sent: 9_000_000)],
+            at: start.addingTimeInterval(1)
+        )
+        XCTAssertEqual(rate?.down, 0)
+        XCTAssertEqual(rate?.up, 0)
+    }
+
+    func testOnlyPhysicalInterfacesAreCounted() {
+        XCTAssertTrue(InterfaceCounters.isPhysical("en0"))
+        XCTAssertTrue(InterfaceCounters.isPhysical("en5"))
+        for name in ["lo0", "utun3", "bridge0", "awdl0", "llw0", "ap1"] {
+            XCTAssertFalse(InterfaceCounters.isPhysical(name))
+        }
+    }
+
+    func testFormatter() {
+        XCTAssertEqual(RateFormatter.text(0), "0.0 KB/s")
+        XCTAssertEqual(RateFormatter.text(1024), "1.0 KB/s")
+        XCTAssertEqual(RateFormatter.text(1_500_000), "1.4 MB/s")
+    }
+}

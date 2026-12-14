@@ -132,6 +132,11 @@ struct MenuBarView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            Toggle(
+                "Show network speed in menu bar",
+                isOn: Binding(get: { model.showRates }, set: { model.setShowRates($0) })
+            )
         }
     }
 

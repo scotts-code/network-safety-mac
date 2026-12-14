@@ -1,0 +1,168 @@
+// NetworkRate.swift
+// NetGuard: live upload and download speed for the menu bar.
+//
+// Rates come from the byte counters macOS keeps for each network interface,
+// read locally with getifaddrs. Nothing is sent anywhere, stored or logged.
+
+import AppKit
+import Darwin
+import Foundation
+
+/// Bytes per second, summed over the physical connections.
+struct NetworkRate: Equatable {
+    var up: Double
+    var down: Double
+}
+
+/// Running byte totals for one interface.
+struct InterfaceCounter: Equatable {
+    var received: UInt32
+    var sent: UInt32
+}
+
+/// Turns running byte totals into rates. The counters are 32 bit and wrap at
+/// 4 GB, so a drop is treated as a wrap only when the wrapped amount is
+/// physically possible (at most 10 Gbit/s). Any other drop is a counter reset,
+/// for example an interface that went down, and counts as zero.
+struct NetworkRateSampler {
+    static let maxBytesPerSecond = 1_250_000_000.0
+
+    private var previous: [String: InterfaceCounter] = [:]
+    private var previousDate: Date?
+
+    mutating func update(_ counters: [String: InterfaceCounter], at date: Date) -> NetworkRate? {
+        guard let lastDate = previousDate else {
+            previous = counters
+            previousDate = date
+            return nil
+        }
+        let elapsed = date.timeIntervalSince(lastDate)
+        guard elapsed > 0 else { return nil }
+        let limit = Self.maxBytesPerSecond * elapsed
+
+        var down: UInt64 = 0
+        var up: UInt64 = 0
+        for (name, now) in counters {
+            // An interface seen for the first time is only a baseline.
+            guard let before = previous[name] else { continue }
+            down += Self.delta(now.received, before.received, limit: limit)
+            up += Self.delta(now.sent, before.sent, limit: limit)
+        }
+        previous = counters
+        previousDate = date
+        return NetworkRate(up: Double(up) / elapsed, down: Double(down) / elapsed)
+    }
+
+    static func delta(_ now: UInt32, _ before: UInt32, limit: Double) -> UInt64 {
+        if now >= before { return UInt64(now - before) }
+        let wrapped = UInt64(now) + (UInt64(UInt32.max) + 1 - UInt64(before))
+        return Double(wrapped) <= limit ? wrapped : 0
+    }
+}
+
+/// Reads the byte counters of the physical connections: Wi-Fi, ethernet and
+/// USB or Thunderbolt adapters and tethering (en0, en5, ...). Loopback, VPN
+/// tunnels and bridges are left out, because VPN traffic would otherwise be
+/// counted twice, once inside the tunnel and once on the real connection.
+enum InterfaceCounters {
+    static func isPhysical(_ name: String) -> Bool {
+        name.hasPrefix("en")
+    }
+
+    static func read() -> [String: InterfaceCounter] {
+        var result: [String: InterfaceCounter] = [:]
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return result }
+        defer { freeifaddrs(head) }
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let entry = cursor {
+            defer { cursor = entry.pointee.ifa_next }
+            let name = String(cString: entry.pointee.ifa_name)
+            guard isPhysical(name),
+                  let address = entry.pointee.ifa_addr,
+                  Int32(address.pointee.sa_family) == AF_LINK,
+                  Int32(entry.pointee.ifa_flags) & IFF_UP != 0,
+                  let data = entry.pointee.ifa_data else { continue }
+            let counters = data.assumingMemoryBound(to: if_data.self).pointee
+            result[name] = InterfaceCounter(received: counters.ifi_ibytes, sent: counters.ifi_obytes)
+        }
+        return result
+    }
+}
+
+enum RateFormatter {
+    /// "0.0 KB/s", "812.4 KB/s", "3.2 MB/s". Units step up at 1000.
+    static func text(_ bytesPerSecond: Double) -> String {
+        let kilobytes = bytesPerSecond / 1024
+        if kilobytes < 1000 { return String(format: "%.1f KB/s", kilobytes) }
+        let megabytes = kilobytes / 1024
+        if megabytes < 1000 { return String(format: "%.1f MB/s", megabytes) }
+        return String(format: "%.1f GB/s", megabytes / 1024)
+    }
+}
+
+/// Draws the menu bar item: the two-tone shield, and when the speed display is
+/// on, either two stacked rate lines or a no-network symbol in their place.
+enum MenuBarLabel {
+    private static let height: CGFloat = 22
+    private static let shieldWidth: CGFloat = 20
+    private static let gap: CGFloat = 3
+    private static let font = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .regular)
+
+    /// Fixed width, so the item does not jitter as the digits change.
+    private static let textWidth: CGFloat = {
+        let widest = NSAttributedString(string: "\u{2191} 999.9 MB/s", attributes: [.font: font])
+        return ceil(widest.size().width)
+    }()
+
+    static func image(badge: Badge, showRate: Bool, rate: NetworkRate?, noNetwork: Bool) -> NSImage {
+        guard showRate else { return badge.menuBarImage }
+
+        let canvas = NSSize(width: shieldWidth + gap + textWidth, height: height)
+        let shield = badge.menuBarImage
+        let image = NSImage(size: canvas, flipped: false) { rect in
+            shield.draw(in: NSRect(x: 0, y: (rect.height - 20) / 2, width: shieldWidth, height: 20))
+            let area = NSRect(x: shieldWidth + gap, y: 0, width: textWidth, height: rect.height)
+            if noNetwork {
+                drawNoNetwork(in: area)
+            } else {
+                drawRates(rate ?? NetworkRate(up: 0, down: 0), in: area)
+            }
+            return true
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = noNetwork
+            ? "NetGuard: \(badge.title), no network"
+            : "NetGuard: \(badge.title)"
+        return image
+    }
+
+    private static func drawRates(_ rate: NetworkRate, in area: NSRect) {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .right
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: style,
+        ]
+        let lineHeight = area.height / 2
+        NSAttributedString(string: "\u{2191} " + RateFormatter.text(rate.up), attributes: attributes)
+            .draw(in: NSRect(x: area.minX, y: area.minY + lineHeight - 1, width: area.width, height: lineHeight))
+        NSAttributedString(string: "\u{2193} " + RateFormatter.text(rate.down), attributes: attributes)
+            .draw(in: NSRect(x: area.minX, y: area.minY, width: area.width, height: lineHeight))
+    }
+
+    private static func drawNoNetwork(in area: NSRect) {
+        let size = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+        let color = NSImage.SymbolConfiguration(paletteColors: [NSColor.labelColor])
+        guard let symbol = NSImage(systemSymbolName: "wifi.slash", accessibilityDescription: nil)?
+            .withSymbolConfiguration(size.applying(color)) else { return }
+        let box = NSRect(
+            x: area.minX + (area.width - symbol.size.width) / 2,
+            y: area.minY + (area.height - symbol.size.height) / 2,
+            width: symbol.size.width,
+            height: symbol.size.height
+        )
+        symbol.draw(in: box)
+    }
+}
