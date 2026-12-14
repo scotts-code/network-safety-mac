@@ -31,7 +31,7 @@ struct MenuBarView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(nsImage: model.badge.menuBarImage)
+            Image(nsImage: model.shield.menuBarImage(title: model.badge.title))
                 .resizable()
                 .scaledToFit()
                 .frame(width: 26, height: 26)

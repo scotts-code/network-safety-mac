@@ -130,13 +130,16 @@ enum RateFormatter {
     }
 }
 
-/// Draws the menu bar item: the two-tone shield, and when the speed display is
-/// on, either two stacked rate lines or a no-network symbol in their place.
+/// Draws the menu bar item: the two-tone shield, a red "!!" or dot when a
+/// threat is active, and when the speed display is on, either two stacked rate
+/// lines or a no-network symbol in their place.
 enum MenuBarLabel {
     private static let height: CGFloat = 22
     private static let shieldWidth: CGFloat = 20
     private static let gap: CGFloat = 3
+    private static let dotSize: CGFloat = 7
     private static let font = NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .regular)
+    private static let bangFont = NSFont.systemFont(ofSize: 15, weight: .heavy)
 
     /// Fixed width, so the item does not jitter as the digits change.
     private static let textWidth: CGFloat = {
@@ -144,25 +147,64 @@ enum MenuBarLabel {
         return ceil(widest.size().width)
     }()
 
-    static func image(badge: Badge, showRate: Bool, rate: NetworkRate?, noNetwork: Bool) -> NSImage {
-        guard showRate else { return badge.menuBarImage }
+    private static let bangWidth: CGFloat = {
+        ceil(NSAttributedString(string: "!!", attributes: [.font: bangFont]).size().width)
+    }()
 
-        let canvas = NSSize(width: shieldWidth + gap + textWidth, height: height)
-        let shield = badge.menuBarImage
-        let image = NSImage(size: canvas, flipped: false) { rect in
-            shield.draw(in: NSRect(x: 0, y: (rect.height - 20) / 2, width: shieldWidth, height: 20))
-            let area = NSRect(x: shieldWidth + gap, y: 0, width: textWidth, height: rect.height)
-            if noNetwork {
-                drawNoNetwork(in: area)
-            } else {
-                drawRates(rate ?? NetworkRate(up: 0, down: 0), in: area)
+    static func image(
+        shield: ShieldState,
+        title: String,
+        attention: AttentionMark,
+        showRate: Bool,
+        rate: NetworkRate?,
+        noNetwork: Bool
+    ) -> NSImage {
+        let shieldImage = shield.menuBarImage(title: title)
+        let markWidth: CGFloat
+        switch attention {
+        case .quiet: markWidth = 0
+        case .bang: markWidth = bangWidth
+        case .dot: markWidth = dotSize
+        }
+        if !showRate && markWidth == 0 { return shieldImage }
+
+        var width = shieldWidth
+        if markWidth > 0 { width += gap + markWidth }
+        if showRate { width += gap + textWidth }
+
+        let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
+            shieldImage.draw(in: NSRect(x: 0, y: (rect.height - 20) / 2, width: shieldWidth, height: 20))
+            var x = shieldWidth
+            switch attention {
+            case .quiet:
+                break
+            case .bang(let bright):
+                x += gap
+                let color = NSColor.systemRed.withAlphaComponent(bright ? 1 : 0.3)
+                NSAttributedString(string: "!!", attributes: [.font: bangFont, .foregroundColor: color])
+                    .draw(at: NSPoint(x: x, y: (rect.height - bangFont.boundingRectForFont.height) / 2 + 1))
+                x += bangWidth
+            case .dot:
+                x += gap
+                NSColor.systemRed.setFill()
+                NSBezierPath(ovalIn: NSRect(x: x, y: (rect.height - dotSize) / 2, width: dotSize, height: dotSize)).fill()
+                x += dotSize
+            }
+            if showRate {
+                let area = NSRect(x: x + gap, y: 0, width: textWidth, height: rect.height)
+                if noNetwork {
+                    drawNoNetwork(in: area)
+                } else {
+                    drawRates(rate ?? NetworkRate(up: 0, down: 0), in: area)
+                }
             }
             return true
         }
         image.isTemplate = false
-        image.accessibilityDescription = noNetwork
-            ? "NetGuard: \(badge.title), no network"
-            : "NetGuard: \(badge.title)"
+        var description = "NetGuard: \(title)"
+        if attention != .quiet { description += ", threat alert" }
+        if showRate && noNetwork { description += ", no network" }
+        image.accessibilityDescription = description
         return image
     }
 

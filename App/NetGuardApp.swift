@@ -20,7 +20,7 @@ struct NetGuardApp: App {
                 .environmentObject(model)
         } label: {
             // The two-tone shield, with live speed beside it when switched on.
-            // See Badge.menuBarImage for why this is an NSImage.
+            // See ShieldState.menuBarImage for why this is an NSImage.
             Image(nsImage: model.menuBarImage)
         }
         .menuBarExtraStyle(.window)

@@ -49,7 +49,7 @@ final class ThreatEvaluatorTests: XCTestCase {
     func testRedOnOpenAndWEP() {
         for security in [SecurityKind.open, .wep] {
             let value = snapshot(band: .ghz5, security: security)
-            XCTAssertEqual(ThreatEvaluator.badge(for: value, activeThreat: false, bssidMismatch: false), .red)
+            XCTAssertEqual(ThreatEvaluator.badge(for: value, activeThreat: false, bssidMismatch: false), .unsafe)
         }
     }
 
@@ -84,7 +84,7 @@ final class ThreatEvaluatorTests: XCTestCase {
         let threat = ThreatEvaluator.reason(for: snapshot(), badge: .red, threat: "ARP spoofing", bssidMismatch: false)
         XCTAssertEqual(threat, "Active threat: ARP spoofing.")
         let open = snapshot(band: .ghz5, security: .open)
-        XCTAssertTrue(ThreatEvaluator.reason(for: open, badge: .red, threat: nil, bssidMismatch: false).contains("unsafe"))
+        XCTAssertTrue(ThreatEvaluator.reason(for: open, badge: .unsafe, threat: nil, bssidMismatch: false).contains("unsafe"))
     }
 
     func testReasonWhenNotConnected() {
@@ -405,5 +405,74 @@ final class NetworkRateTests: XCTestCase {
         XCTAssertEqual(RateFormatter.text(0), "0.0 KB/s")
         XCTAssertEqual(RateFormatter.text(1024), "1.0 KB/s")
         XCTAssertEqual(RateFormatter.text(1_500_000), "1.4 MB/s")
+    }
+}
+
+
+final class ShieldEvaluatorTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 100_000)
+
+    private func shield(
+        _ value: WiFiSnapshot,
+        threat: Bool = false,
+        mismatch: Bool = false,
+        watching: Bool = false,
+        sweep: SweepOutcome? = nil
+    ) -> ShieldState {
+        ShieldEvaluator.shield(
+            for: value, activeThreat: threat, bssidMismatch: mismatch,
+            watching: watching, sweep: sweep, now: now
+        )
+    }
+
+    func testLeftHalfRatesBandAndSecurityAndTakesTheWorse() {
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot()), .green)
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(band: .ghz5, security: .wpa3Personal)), .yellow)
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(band: .ghz6, security: .wpa2Personal)), .yellow)
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(band: .ghz2_4, security: .wpa3Personal)), .orange)
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(band: .ghz5, security: .wpa)), .orange)
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(band: .ghz6, security: .open)), .red)
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(band: .ghz2_4, security: .wep)), .red)
+    }
+
+    func testLeftHalfForWiredAndNotConnected() {
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(powered: false, connected: false, wired: "en5")), .blue)
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(powered: false, connected: false)), .grey)
+        XCTAssertEqual(ShieldEvaluator.configuration(for: snapshot(connected: false)), .grey)
+    }
+
+    func testPoorConfigurationIsNotAThreat() {
+        let open = snapshot(band: .ghz2_4, security: .open)
+        let state = shield(open, watching: true)
+        XCTAssertEqual(state.left, .red)
+        XCTAssertEqual(state.right, .green)
+    }
+
+    func testRightHalfIsRedForThreatOrUntrustedAccessPoint() {
+        XCTAssertEqual(shield(snapshot(), threat: true).right, .red)
+        XCTAssertEqual(shield(snapshot(), mismatch: true).right, .red)
+        XCTAssertFalse(shield(snapshot(), threat: true).rightDimmed)
+    }
+
+    func testRightHalfIsGreyWhenNothingIsWatching() {
+        XCTAssertEqual(shield(snapshot()).right, .grey)
+        XCTAssertEqual(shield(snapshot(), watching: true).right, .green)
+    }
+
+    func testWiredSweepResultIsDimmedThenFadesToGrey() {
+        let wired = snapshot(powered: false, connected: false, wired: "en5")
+        let clear = SweepOutcome(date: now.addingTimeInterval(-600), foundThreat: false)
+        let found = SweepOutcome(date: now.addingTimeInterval(-600), foundThreat: true)
+        let old = SweepOutcome(date: now.addingTimeInterval(-3601), foundThreat: false)
+        XCTAssertEqual(shield(wired, sweep: clear), ShieldState(left: .blue, right: .green, rightDimmed: true))
+        XCTAssertEqual(shield(wired, sweep: found), ShieldState(left: .blue, right: .red, rightDimmed: true))
+        XCTAssertEqual(shield(wired, sweep: old), ShieldState(left: .blue, right: .grey))
+        XCTAssertEqual(shield(wired).right, .grey)
+    }
+
+    func testOperationsTextExplainsTheRightHalf() {
+        XCTAssertTrue(ShieldEvaluator.operationsText(for: ShieldState(left: .blue, right: .grey), wired: true).contains("wired"))
+        XCTAssertTrue(ShieldEvaluator.operationsText(for: ShieldState(left: .green, right: .grey), wired: false).contains("nothing is watching"))
+        XCTAssertTrue(ShieldEvaluator.operationsText(for: ShieldState(left: .green, right: .red), wired: false).contains("threat is active"))
     }
 }

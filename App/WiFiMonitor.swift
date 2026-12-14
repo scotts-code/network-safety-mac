@@ -141,6 +141,7 @@ enum DNSParser {
 /// The menu bar badge, by highest severity.
 enum Badge: Equatable {
     case red
+    case unsafe
     case blue
     case green
     case yellow
@@ -149,6 +150,7 @@ enum Badge: Equatable {
     var title: String {
         switch self {
         case .red: return "Threat"
+        case .unsafe: return "Unsafe security"
         case .blue: return "Wired"
         case .green: return "Optimal"
         case .yellow: return "Acceptable"
@@ -158,53 +160,13 @@ enum Badge: Equatable {
 
     var detail: String {
         switch self {
-        case .red: return "Active threat, untrusted access point, or unsafe security"
+        case .red: return "Active threat or untrusted access point"
+        case .unsafe: return "Open or WEP security: anyone nearby can read your traffic"
         case .blue: return "Wi-Fi is off; using a wired or USB connection"
         case .green: return "6 GHz with WPA3 and no active threats"
         case .yellow: return "5 GHz, 2.4 GHz or WPA2, no active threats"
         case .idle: return "No network connection"
         }
-    }
-
-    /// Two-tone palette: left half, right half.
-    var colors: (NSColor, NSColor) {
-        switch self {
-        case .red: return (.white, .systemRed)
-        case .blue: return (.white, .systemBlue)
-        case .green: return (.white, .systemGreen)
-        case .yellow: return (.black, .systemYellow)
-        case .idle: return (.white, .systemGray)
-        }
-    }
-
-    /// The two-tone shield. `shield.lefthalf.filled` has a single color layer,
-    /// so a palette cannot color its right half. Instead a full shield in the
-    /// second color is drawn first and the left-half shield in the first color
-    /// on top. A non-template image keeps the colors in the menu bar.
-    var menuBarImage: NSImage {
-        let left = colors.0
-        let right = colors.1
-        let layers: [(String, NSColor)] = [("shield.fill", right), ("shield.lefthalf.filled", left)]
-        let canvas = NSSize(width: 20, height: 20)
-        let image = NSImage(size: canvas, flipped: false) { rect in
-            for (name, color) in layers {
-                let size = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
-                let palette = NSImage.SymbolConfiguration(paletteColors: [color])
-                guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-                    .withSymbolConfiguration(size.applying(palette)) else { continue }
-                let box = NSRect(
-                    x: (rect.width - symbol.size.width) / 2,
-                    y: (rect.height - symbol.size.height) / 2,
-                    width: symbol.size.width,
-                    height: symbol.size.height
-                )
-                symbol.draw(in: box)
-            }
-            return true
-        }
-        image.isTemplate = false
-        image.accessibilityDescription = "NetGuard: \(title)"
-        return image
     }
 }
 
@@ -212,7 +174,7 @@ enum ThreatEvaluator {
     /// Highest severity wins: red, then blue, green, yellow.
     static func badge(for snapshot: WiFiSnapshot, activeThreat: Bool, bssidMismatch: Bool) -> Badge {
         if activeThreat || bssidMismatch { return .red }
-        if snapshot.connected && snapshot.security.isWeak { return .red }
+        if snapshot.connected && snapshot.security.isWeak { return .unsafe }
         if !snapshot.poweredOn {
             return snapshot.wiredInterface != nil ? .blue : .idle
         }
@@ -240,10 +202,9 @@ enum ThreatEvaluator {
             if let threat {
                 return "Active threat: \(threat)."
             }
-            if snapshot.security.isWeak {
-                return "\(snapshot.security.label) security is unsafe. Anyone nearby can read your traffic."
-            }
             return badge.detail
+        case .unsafe:
+            return "\(snapshot.security.label) security is unsafe. Anyone nearby can read your traffic."
         case .blue:
             return "Wi-Fi is off. Using a wired or USB connection."
         case .idle:
@@ -283,8 +244,9 @@ enum ThreatEvaluator {
         case .red:
             if bssidMismatch { return "Untrusted access point." }
             if let threat { return "Active threat: \(threat)." }
-            if snapshot.security.isWeak { return "\(snapshot.security.label) security is unsafe." }
             return badge.detail
+        case .unsafe:
+            return "\(snapshot.security.label) security is unsafe."
         case .blue, .idle:
             return reason(for: snapshot, badge: badge, threat: threat, bssidMismatch: bssidMismatch)
         }
@@ -786,6 +748,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var sweepState: SweepState = .idle
     @Published private(set) var reconnectNotice: String?
     @Published private(set) var showRates = false
+    @Published private(set) var shield = ShieldState.off
+    @Published private(set) var attention: AttentionPhase = .quiet
     @Published private(set) var rate: NetworkRate?
     @Published private(set) var flipperState: FlipperState = .off
     @Published private(set) var flipperEnabled = false
@@ -802,6 +766,9 @@ final class AppModel: ObservableObject {
     private var lastDNSKey: String?
     private var sweepTask: Task<Void, Never>?
     private var rateTask: Task<Void, Never>?
+    private var attentionTask: Task<Void, Never>?
+    private var lastAttentionAlertID: UUID?
+    private var sweepOutcome: SweepOutcome?
     private var rateSampler = NetworkRateSampler()
     private var started = false
 
@@ -816,6 +783,7 @@ final class AppModel: ObservableObject {
                 Task { @MainActor [weak self] in self?.recomputeBadge() }
             }
             .store(in: &cancellables)
+        lastAttentionAlertID = alerts.log.first?.id
     }
 
     // MARK: Lifecycle
@@ -830,7 +798,10 @@ final class AppModel: ObservableObject {
         tshark.onEvent = { [weak self] event in
             Task { @MainActor in self?.handle(tsharkEvent: event) }
         }
-        flipper.onState = { [weak self] state in self?.flipperState = state }
+        flipper.onState = { [weak self] state in
+            self?.flipperState = state
+            self?.recomputeBadge()
+        }
         flipper.onAlert = { [weak self] message in
             self?.alerts.raise(.deauthSensor, message)
             self?.recomputeBadge()
@@ -852,6 +823,7 @@ final class AppModel: ObservableObject {
     /// Stops every child process. Called when the app quits.
     func shutdown() {
         sweepTask?.cancel()
+        attentionTask?.cancel()
         rateTask?.cancel()
         tshark.terminateAll()
         flipper.shutdown()
@@ -931,7 +903,7 @@ final class AppModel: ObservableObject {
             threat: alerts.activeThreatCategory()?.title,
             bssidMismatch: bssidMismatch,
             sweeping: sweepBusy
-        )
+        ) + "\n" + ShieldEvaluator.operationsText(for: shield, wired: !snapshot.poweredOn)
     }
 
     /// The short version of the line above, shown under the status title.
@@ -954,11 +926,39 @@ final class AppModel: ObservableObject {
     }
 
     private func recomputeBadge() {
-        badge = ThreatEvaluator.badge(
+        let threat = alerts.hasActiveThreat()
+        badge = ThreatEvaluator.badge(for: snapshot, activeThreat: threat, bssidMismatch: bssidMismatch)
+        shield = ShieldEvaluator.shield(
             for: snapshot,
-            activeThreat: alerts.hasActiveThreat(),
-            bssidMismatch: bssidMismatch
+            activeThreat: threat,
+            bssidMismatch: bssidMismatch,
+            watching: isWatching,
+            sweep: sweepOutcome
         )
+        noteNewThreatAlert()
+    }
+
+    /// True while LAN Guard is running on a connected Wi-Fi link, or the
+    /// Flipper sensor is listening.
+    private var isWatching: Bool {
+        (lanGuardOn && snapshot.poweredOn && snapshot.connected) || (flipperEnabled && flipperState == .listening)
+    }
+
+    /// A new threat alert makes the red !! flash for 20 seconds. Poor
+    /// configurations (weak security, a weaker band) never do.
+    private func noteNewThreatAlert() {
+        guard let top = alerts.log.first, top.id != lastAttentionAlertID else { return }
+        lastAttentionAlertID = top.id
+        guard top.category.countsAsActiveThreat || top.category == .evilTwin else { return }
+        attentionTask?.cancel()
+        attentionTask = Task { @MainActor [weak self] in
+            for step in 0..<40 {
+                guard let self, !Task.isCancelled else { return }
+                self.attention = step % 2 == 0 ? .on : .off
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            self?.attention = .quiet
+        }
     }
 
     // MARK: Actions
@@ -972,11 +972,14 @@ final class AppModel: ObservableObject {
 
     func clearAlerts() {
         alerts.clear()
+        attentionTask?.cancel()
+        attention = .quiet
         recomputeBadge()
     }
 
     func setLANGuard(_ on: Bool) {
         lanGuardNotice = nil
+        defer { recomputeBadge() }
         guard on else {
             tshark.stopLANGuard()
             lanGuardOn = false
@@ -1014,10 +1017,24 @@ final class AppModel: ObservableObject {
 
     /// The menu bar item: the shield, with speed or a no-network symbol beside it.
     var menuBarImage: NSImage {
-        MenuBarLabel.image(badge: badge, showRate: showRates, rate: rate, noNetwork: !snapshot.hasNetwork)
+        let mark: AttentionMark
+        switch attention {
+        case .on: mark = .bang(bright: true)
+        case .off: mark = .bang(bright: false)
+        case .quiet: mark = (alerts.hasActiveThreat() || bssidMismatch) ? .dot : AttentionMark.quiet
+        }
+        return MenuBarLabel.image(
+            shield: shield,
+            title: badge.title,
+            attention: mark,
+            showRate: showRates,
+            rate: rate,
+            noNetwork: !snapshot.hasNetwork
+        )
     }
 
     func setFlipperEnabled(_ on: Bool) {
+        defer { recomputeBadge() }
         flipperEnabled = on
         defaults.set(on, forKey: "netguard.flipper")
         flipper.setEnabled(on)
@@ -1100,6 +1117,7 @@ final class AppModel: ObservableObject {
             }
             let summary = SweepAnalyzer.analyze(lines: run.lines, watchedSSIDs: watched, knownBSSIDs: known)
             sweepState = .finished(summary)
+            sweepOutcome = SweepOutcome(date: Date(), foundThreat: summary.isThreat)
             if summary.deauthCount >= SweepSummary.deauthAlertThreshold {
                 alerts.raise(.deauthSweep, "Heard \(summary.deauthCount) deauthentication frames in 30 seconds.")
             }
