@@ -175,14 +175,33 @@ enum Badge: Equatable {
         }
     }
 
-    /// The shield symbol in two-tone palette colors. A non-template image keeps
-    /// the colors in the menu bar, where SwiftUI would draw a plain template.
+    /// The two-tone shield. `shield.lefthalf.filled` has a single color layer,
+    /// so a palette cannot color its right half. Instead a full shield in the
+    /// second color is drawn first and the left-half shield in the first color
+    /// on top. A non-template image keeps the colors in the menu bar.
     var menuBarImage: NSImage {
-        let palette = NSImage.SymbolConfiguration(paletteColors: [colors.0, colors.1])
-        let size = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
-        let base = NSImage(systemSymbolName: "shield.lefthalf.filled", accessibilityDescription: "NetGuard: \(title)")
-        let image = base?.withSymbolConfiguration(size.applying(palette)) ?? NSImage()
+        let left = colors.0
+        let right = colors.1
+        let layers: [(String, NSColor)] = [("shield.fill", right), ("shield.lefthalf.filled", left)]
+        let canvas = NSSize(width: 20, height: 20)
+        let image = NSImage(size: canvas, flipped: false) { rect in
+            for (name, color) in layers {
+                let size = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+                let palette = NSImage.SymbolConfiguration(paletteColors: [color])
+                guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                    .withSymbolConfiguration(size.applying(palette)) else { continue }
+                let box = NSRect(
+                    x: (rect.width - symbol.size.width) / 2,
+                    y: (rect.height - symbol.size.height) / 2,
+                    width: symbol.size.width,
+                    height: symbol.size.height
+                )
+                symbol.draw(in: box)
+            }
+            return true
+        }
         image.isTemplate = false
+        image.accessibilityDescription = "NetGuard: \(title)"
         return image
     }
 }

@@ -13,8 +13,9 @@ Newest last. Add a line whenever a choice is made or changed.
 - **2026-12-13** A sweep counts as a deauth flood at 10 or more deauth frames in 30 s; fewer are shown but not alerted, because roaming and sleeping devices send a few normally.
 - **2026-12-13** Several access points can be trusted per SSID (mesh and roaming). Press Trust Current AP on each.
 - **2026-12-13** Alerts for band, security and access point fire when those change, not every 15 s, to avoid notification spam.
-- **2026-12-13** Menu bar icon is an NSImage with palette colors (non-template) because SwiftUI palette styling renders as a plain template in the menu bar.
+- **2026-12-13** Menu bar icon is a non-template NSImage built from two layers (full shield in the right color, left-half shield on top), because SwiftUI palette styling renders as a plain template in the menu bar and `shield.lefthalf.filled` has only one color layer (first live test showed no color).
 - **2026-12-13** tshark runs with -n (no name resolution) and never writes capture files. Raw sweep and serial lines are never stored; only counts and fixed alert text are kept.
 - **2026-12-13** Marauder output format is unverified (firmware not yet installed). Banner and echo lines are ignored so "Starting Deauthentication sniff" never raises an alert. Re-check `MarauderLineParser` against real output once the board is flashed.
 - **2026-12-13** Hardened Runtime location entitlement added alongside the disabled sandbox so Location can be granted.
 - **2026-12-13** Unit tests skip permission prompts and monitors when hosted by XCTest.
+- **2026-12-13** Privacy check also blocks public IPv6 addresses (ISP-assigned DNS and router addresses show up in the popover).

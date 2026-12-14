@@ -73,6 +73,9 @@ PRIVATE_IPV4 = re.compile(
     r"|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})(?![0-9])"
 )
 PRIVATE_IPV6 = re.compile(r"(?<![0-9A-Fa-f:])(?:fe80|f[cd][0-9a-f]{2}):[0-9A-Fa-f:]*[0-9A-Fa-f]{1,4}(?![0-9A-Fa-f:])", re.I)
+# Public (global unicast) IPv6 addresses, such as the DNS or router addresses an
+# ISP hands out. The documentation range 2001:db8:: is fine.
+GLOBAL_IPV6 = re.compile(r"(?<![0-9A-Fa-f:])[23][0-9a-f]{3}(?::[0-9a-f]{0,4}){3,7}(?![0-9A-Fa-f:])", re.I)
 LOCAL_HOSTNAME = re.compile(r"\b([A-Za-z0-9][A-Za-z0-9-]*)\.local\b")
 ALLOWED_LOCAL_HOSTS = {"example", "host", "hostname", "mac", "macbook", "router", "printer", "your-mac"}
 
@@ -220,6 +223,9 @@ def check_text(where, text, blocklist, report, data_file):
         report.add(where, f"private network address {match.group(0)!r} (use 192.0.2.x in docs and tests)")
     for match in PRIVATE_IPV6.finditer(text):
         report.add(where, f"private IPv6 address {match.group(0)!r}")
+    for match in GLOBAL_IPV6.finditer(text):
+        if not match.group(0).lower().startswith("2001:db8"):
+            report.add(where, f"public IPv6 address {match.group(0)!r} (use 2001:db8:: in docs and tests)")
     for match in LOCAL_HOSTNAME.finditer(text):
         if match.group(1).lower() not in ALLOWED_LOCAL_HOSTS:
             report.add(where, f"local hostname {match.group(0)!r}")

@@ -21,6 +21,7 @@ PRIV10 = ".".join(["10", "0", "0", "7"])
 USER = "/Us" + "ers/" + "scott"
 FLIP = "/dev/cu.usbmodem" + "flip_" + "Scottie" + "1"
 PORT = "/dev/cu.usbmodem" + "14101"
+V6 = ":".join(["2600", "4040", "2db0", "cc00"]) + "::1"
 
 
 def run(path, text, blocklist=()):
@@ -45,6 +46,8 @@ results = [
     expect("git sha not flagged", run("a.md", "3a7bd3e2360a3d29eea436fcfb7e44c735d117c4"), False),
     expect("private ip", run("a.md", f"gateway {PRIV}"), True),
     expect("private ip 10", run("a.md", PRIV10), True),
+    expect("public ipv6", run("a.md", f"dns {V6}"), True),
+    expect("doc ipv6 ok", run("a.md", "dns 2001:db8::53"), False),
     expect("doc ip ok", run("a.md", "gateway 192.0.2.1"), False),
     expect("home path", run("a.md", USER + "/x"), True),
     expect("generic home ok", run("a.md", "/Users/you/x"), False),
