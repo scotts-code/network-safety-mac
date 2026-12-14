@@ -218,6 +218,41 @@ enum ThreatEvaluator {
         if snapshot.band == .ghz6 && snapshot.security == .wpa3Personal { return .green }
         return .yellow
     }
+
+    /// One line naming what is actually causing the current rating.
+    static func reason(for snapshot: WiFiSnapshot, badge: Badge, threat: String?, bssidMismatch: Bool) -> String {
+        switch badge {
+        case .red:
+            if bssidMismatch {
+                return "This network name is served by an access point you have not trusted. Possible evil twin."
+            }
+            if let threat {
+                return "Active threat: \(threat)."
+            }
+            if snapshot.security.isWeak {
+                return "\(snapshot.security.label) security is unsafe. Anyone nearby can read your traffic."
+            }
+            return badge.detail
+        case .blue:
+            return "Wi-Fi is off. Using a wired or USB connection."
+        case .idle:
+            return snapshot.poweredOn ? "Wi-Fi is on but not connected to a network." : "Wi-Fi is off and no wired connection was found."
+        case .green:
+            return "6 GHz with WPA3. No active threats."
+        case .yellow:
+            var reasons: [String] = []
+            if snapshot.band != .ghz6 && snapshot.band != .unknown {
+                reasons.append("\(snapshot.band.label) instead of 6 GHz")
+            }
+            if snapshot.security.isWeakerThanWPA3 {
+                reasons.append("\(snapshot.security.label) is weaker than WPA3")
+            }
+            if reasons.isEmpty {
+                reasons.append("Band or security could not be fully read")
+            }
+            return reasons.joined(separator: "; ") + ". No active threats."
+        }
+    }
 }
 
 // MARK: - Cooldown
@@ -339,6 +374,14 @@ final class AlertCenter: ObservableObject {
     /// True while a sensor-raised critical alert is recent.
     func hasActiveThreat(now: Date = Date()) -> Bool {
         lastActive.values.contains { now.timeIntervalSince($0) < Self.activeWindow }
+    }
+
+    /// The most recent category that is currently counted as an active threat.
+    func activeThreatCategory(now: Date = Date()) -> AlertCategory? {
+        lastActive
+            .filter { now.timeIntervalSince($0.value) < Self.activeWindow }
+            .max { $0.value < $1.value }?
+            .key
     }
 
     func clear() {
@@ -786,6 +829,16 @@ final class AppModel: ObservableObject {
         } else {
             lastDNSKey = nil
         }
+    }
+
+    /// The line under the status title: what is causing the current rating.
+    var statusDetail: String {
+        ThreatEvaluator.reason(
+            for: snapshot,
+            badge: badge,
+            threat: alerts.activeThreatCategory()?.title,
+            bssidMismatch: bssidMismatch
+        )
     }
 
     private func recomputeBadge() {

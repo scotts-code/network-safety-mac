@@ -58,6 +58,42 @@ final class ThreatEvaluatorTests: XCTestCase {
         XCTAssertEqual(ThreatEvaluator.badge(for: snapshot(), activeThreat: false, bssidMismatch: true), .red)
     }
 
+    func testReasonNamesBandAndSecurityWhenYellow() {
+        let value = snapshot(band: .ghz5, security: .wpa2Personal)
+        let text = ThreatEvaluator.reason(for: value, badge: .yellow, threat: nil, bssidMismatch: false)
+        XCTAssertTrue(text.contains("5 GHz instead of 6 GHz"))
+        XCTAssertTrue(text.contains("is weaker than WPA3"))
+        XCTAssertTrue(text.hasSuffix("No active threats."))
+    }
+
+    func testReasonOnlyNamesWhatIsTrue() {
+        let bandOnly = snapshot(band: .ghz5, security: .wpa3Personal)
+        let bandText = ThreatEvaluator.reason(for: bandOnly, badge: .yellow, threat: nil, bssidMismatch: false)
+        XCTAssertTrue(bandText.contains("5 GHz instead of 6 GHz"))
+        XCTAssertFalse(bandText.contains("weaker than WPA3"))
+
+        let securityOnly = snapshot(band: .ghz6, security: .wpa2Personal)
+        let securityText = ThreatEvaluator.reason(for: securityOnly, badge: .yellow, threat: nil, bssidMismatch: false)
+        XCTAssertTrue(securityText.contains("is weaker than WPA3"))
+        XCTAssertFalse(securityText.contains("instead of 6 GHz"))
+    }
+
+    func testReasonForRedNamesTheCause() {
+        let mismatch = ThreatEvaluator.reason(for: snapshot(), badge: .red, threat: nil, bssidMismatch: true)
+        XCTAssertTrue(mismatch.contains("not trusted"))
+        let threat = ThreatEvaluator.reason(for: snapshot(), badge: .red, threat: "ARP spoofing", bssidMismatch: false)
+        XCTAssertEqual(threat, "Active threat: ARP spoofing.")
+        let open = snapshot(band: .ghz5, security: .open)
+        XCTAssertTrue(ThreatEvaluator.reason(for: open, badge: .red, threat: nil, bssidMismatch: false).contains("unsafe"))
+    }
+
+    func testReasonWhenNotConnected() {
+        let on = snapshot(connected: false)
+        XCTAssertTrue(ThreatEvaluator.reason(for: on, badge: .idle, threat: nil, bssidMismatch: false).contains("not connected"))
+        let off = snapshot(powered: false, connected: false)
+        XCTAssertTrue(ThreatEvaluator.reason(for: off, badge: .idle, threat: nil, bssidMismatch: false).contains("Wi-Fi is off"))
+    }
+
     func testBlueWhenWiFiOffAndWired() {
         let value = snapshot(powered: false, connected: false, wired: "en5")
         XCTAssertEqual(ThreatEvaluator.badge(for: value, activeThreat: false, bssidMismatch: false), .blue)

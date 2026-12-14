@@ -38,9 +38,10 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("NetGuard: \(model.badge.title)")
                     .font(.headline)
-                Text(model.badge.detail)
+                Text(model.statusDetail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -198,17 +199,23 @@ struct MenuBarView: View {
             if model.alerts.log.isEmpty {
                 Text("No alerts.").font(.caption).foregroundStyle(.secondary)
             } else {
-                ForEach(model.alerts.log) { alert in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("\(alert.date.formatted(date: .omitted, time: .shortened))  \(alert.category.title)")
-                            .font(.caption.bold())
-                            .foregroundStyle(alert.category.isCritical ? .red : .primary)
-                        Text(alert.message)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(model.alerts.log) { alert in
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("\(alert.date.formatted(date: .omitted, time: .shortened))  \(alert.category.title)")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(alert.category.isCritical ? .red : .primary)
+                                Text(alert.message)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
+                .frame(maxHeight: 220)
             }
         }
     }
