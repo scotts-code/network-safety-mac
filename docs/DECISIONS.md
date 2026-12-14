@@ -19,3 +19,4 @@ Newest last. Add a line whenever a choice is made or changed.
 - **2026-12-13** Hardened Runtime location entitlement added alongside the disabled sandbox so Location can be granted.
 - **2026-12-13** Unit tests skip permission prompts and monitors when hosted by XCTest.
 - **2026-12-13** Privacy check also blocks public IPv6 addresses (ISP-assigned DNS and router addresses show up in the popover).
+- **2026-12-14** The privacy check hides the project's own public GitHub account name and noreply email from the blocklist match only (matching the SIGINT repo), so a blocklisted word that is part of the account name does not fail every commit. The same word in home paths, hostnames or other account names is still caught.

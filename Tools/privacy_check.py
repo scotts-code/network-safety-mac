@@ -17,7 +17,9 @@ Personal information (all text files, including source code):
   * Wi-Fi network names assigned as literals (use ExampleNet in tests)
   * any term in your private blocklist (.privacy-blocklist locally, the
     PRIVACY_BLOCKLIST secret in CI): your name, LLC, street, network names,
-    device MAC addresses
+    device MAC addresses. The project's own public GitHub identity (the account
+    name and its noreply email) is hidden from the blocklist match only, so a
+    blocklisted word that is part of the account name does not fail every commit.
 In data and documentation files only: latitude/longitude and similar fields.
 
 Never allowed as files: packet captures, GPS tracks, crash logs, certificates,
@@ -161,6 +163,27 @@ def repo_root():
     return git("rev-parse", "--show-toplevel").decode().strip()
 
 
+# The project's own public GitHub identity: the account name, its noreply
+# email and links to its repositories. They are public by definition (they are
+# in every link to the repository), so they are hidden from the blocklist
+# match. A blocklisted term anywhere else, such as a home folder or a
+# hostname, is still caught.
+PUBLIC_IDENTITY = re.compile(
+    r"283060031\+scotts-code@users\.noreply\.github\.com"
+    r"|(?<![A-Za-z0-9_-])scotts-code(?![A-Za-z0-9_-])",
+    re.I,
+)
+
+
+def blocklisted(blocklist, *texts):
+    """True when any blocklisted term appears outside the public identity."""
+    for text in texts:
+        masked = PUBLIC_IDENTITY.sub(" ", text)
+        if any(pattern.search(masked) for pattern in blocklist):
+            return True
+    return False
+
+
 def load_blocklist(root):
     terms = []
     path = os.path.join(root, ".privacy-blocklist")
@@ -192,9 +215,8 @@ def check_email(where, email, report, role="email"):
 
 def check_identity(where, name, email, blocklist, report):
     check_email(where, email, report, "commit email")
-    for pattern in blocklist:
-        if pattern.search(name) or pattern.search(email):
-            report.add(where, "commit name or email contains a blocklisted term")
+    if blocklisted(blocklist, name, email):
+        report.add(where, "commit name or email contains a blocklisted term")
 
 
 def mac_allowed(text):
@@ -210,9 +232,8 @@ def check_text(where, text, blocklist, report, data_file):
             report.add(where, f"personal path {match.group(0)!r}")
     for match in DEVELOPMENT_TEAM.finditer(text):
         report.add(where, "Xcode DEVELOPMENT_TEAM is set; leave it empty in committed files")
-    for pattern in blocklist:
-        if pattern.search(text):
-            report.add(where, "contains a blocklisted term")
+    if blocklisted(blocklist, text):
+        report.add(where, "contains a blocklisted term")
     for rx in (MAC_SEP, MAC_DOT):
         for match in rx.finditer(text):
             if not mac_allowed(match.group(0)):
@@ -325,9 +346,8 @@ def check_message(where, message, blocklist, report):
         check_identity(where, match.group(1), match.group(2), blocklist, report)
     for match in EMAIL.finditer(message):
         check_email(where, match.group(0), report)
-    for pattern in blocklist:
-        if pattern.search(message):
-            report.add(where, "commit message contains a blocklisted term")
+    if blocklisted(blocklist, message):
+        report.add(where, "commit message contains a blocklisted term")
     scratch = Report()
     check_text(where, message, [], scratch, False)
     for problem in scratch.problems:

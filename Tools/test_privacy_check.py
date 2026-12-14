@@ -30,6 +30,31 @@ def run(path, text, blocklist=()):
     return report.problems
 
 
+FIRST = "sco" + "tts"  # a blocklisted word that is also part of the account name
+ACCOUNT = FIRST + "-code"
+ACCOUNT_EMAIL = "283060031+" + ACCOUNT + "@users.noreply.github.com"
+
+
+def with_list(terms):
+    os.environ["PRIVACY_BLOCKLIST"] = "\n".join(terms)
+    try:
+        return pc.load_blocklist("/nonexistent")
+    finally:
+        del os.environ["PRIVACY_BLOCKLIST"]
+
+
+def bl(path, text, terms):
+    report = pc.Report()
+    pc.check_file(path, text.encode(), with_list(terms), report)
+    return report.problems
+
+
+def ident(name, email, terms):
+    report = pc.Report()
+    pc.check_identity("id", name, email, with_list(terms), report)
+    return report.problems
+
+
 def expect(label, problems, bad):
     ok = bool(problems) == bad
     print(("PASS " if ok else "FAIL ") + label + ("" if ok else f"  -> {problems}"))
@@ -74,6 +99,14 @@ results = [
     expect("code guard only in App", run("Tools/x.swift", "let s = URLSession.shared"), False),
     expect("email", run("a.md", "me@" + "gmail.com"), True),
     expect("noreply ok", run("a.md", "1+x@users.noreply.github.com"), False),
+    expect("public account email ok", ident(ACCOUNT, ACCOUNT_EMAIL, [FIRST]), False),
+    expect("public repo link ok", bl("App/S.swift", f"// https://github.com/{ACCOUNT}/network-safety-mac", [FIRST]), False),
+    expect("signed-off-by account ok", bl("a.md", f"Signed-off-by: {ACCOUNT} <{ACCOUNT_EMAIL}>", [FIRST]), False),
+    expect("blocklisted word in home path", bl("a.md", f"/Users/{FIRST}/Desktop", [FIRST]), True),
+    expect("blocklisted word in hostname", bl("a.md", f"{FIRST}-Mac", [FIRST]), True),
+    expect("blocklisted word beside account", bl("a.md", f"{ACCOUNT} by {FIRST}", [FIRST]), True),
+    expect("other account name caught", bl("a.md", f"github.com/{FIRST}-x", [FIRST]), True),
+    expect("other name with account email caught", ident(FIRST + " Q", ACCOUNT_EMAIL, [FIRST]), True),
 ]
 print(f"\n{sum(results)}/{len(results)} passed")
 sys.exit(0 if all(results) else 1)

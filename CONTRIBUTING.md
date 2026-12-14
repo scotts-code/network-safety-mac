@@ -15,7 +15,8 @@ hooks, and again in CI on every push and pull request. It blocks:
 - packet captures, logs, crash reports, keys, certificates, databases and
   screenshots
 - code that could send data off the Mac (network APIs, URLs, third-party imports)
-- any term in your private blocklist
+- any term in your private blocklist (the project's public GitHub account name
+  and its noreply email are exempt from this match only)
 
 Set up once after cloning:
 
