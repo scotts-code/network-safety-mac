@@ -90,6 +90,35 @@ enum InterfaceCounters {
     }
 }
 
+extension InterfaceCounters {
+    /// A wired, USB or tethered connection that is up and has a usable address
+    /// (en5, en7, ...), other than the Wi-Fi interface. Read locally with
+    /// getifaddrs, so it does not depend on which connection macOS prefers.
+    static func activeWiredInterface(excluding wifi: String) -> String? {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return nil }
+        defer { freeifaddrs(head) }
+        var found: [String] = []
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let entry = cursor {
+            defer { cursor = entry.pointee.ifa_next }
+            let name = String(cString: entry.pointee.ifa_name)
+            let wanted = Int32(IFF_UP | IFF_RUNNING)
+            guard isPhysical(name), name != wifi,
+                  Int32(entry.pointee.ifa_flags) & wanted == wanted,
+                  let address = entry.pointee.ifa_addr,
+                  Int32(address.pointee.sa_family) == AF_INET else { continue }
+            let ip = UnsafeRawPointer(address).assumingMemoryBound(to: sockaddr_in.self).pointee.sin_addr.s_addr
+            let octets = withUnsafeBytes(of: ip) { Array($0) }
+            // Skip self-assigned link-local addresses (first two octets 169 and 254):
+            // the cable is plugged in but there is no network behind it.
+            if octets[0] == 169 && octets[1] == 254 { continue }
+            found.append(name)
+        }
+        return found.sorted().first
+    }
+}
+
 enum RateFormatter {
     /// "0.0 KB/s", "812.4 KB/s", "3.2 MB/s". Units step up at 1000.
     static func text(_ bytesPerSecond: Double) -> String {
@@ -155,7 +184,7 @@ enum MenuBarLabel {
     private static func drawNoNetwork(in area: NSRect) {
         let size = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
         let color = NSImage.SymbolConfiguration(paletteColors: [NSColor.labelColor])
-        guard let symbol = NSImage(systemSymbolName: "wifi.slash", accessibilityDescription: nil)?
+        guard let symbol = NSImage(systemSymbolName: "network.slash", accessibilityDescription: nil)?
             .withSymbolConfiguration(size.applying(color)) else { return }
         let box = NSRect(
             x: area.minX + (area.width - symbol.size.width) / 2,

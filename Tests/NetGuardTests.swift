@@ -94,6 +94,22 @@ final class ThreatEvaluatorTests: XCTestCase {
         XCTAssertTrue(ThreatEvaluator.reason(for: off, badge: .idle, threat: nil, bssidMismatch: false).contains("Wi-Fi is off"))
     }
 
+    func testSummaryIsShortAndNamesWhatIsTrue() {
+        let value = snapshot(band: .ghz5, security: .wpa2Personal)
+        let text = ThreatEvaluator.summary(for: value, badge: .yellow, threat: nil, bssidMismatch: false)
+        XCTAssertEqual(text, "5 GHz link, WPA2 Personal encryption, no active threats.")
+        let green = ThreatEvaluator.summary(for: snapshot(), badge: .green, threat: nil, bssidMismatch: false)
+        XCTAssertEqual(green, "6 GHz link, WPA3 encryption, no active threats.")
+    }
+
+    func testSweepExplainsTheGreyShield() {
+        let value = snapshot(connected: false)
+        let short = ThreatEvaluator.summary(for: value, badge: .idle, threat: nil, bssidMismatch: false, sweeping: true)
+        XCTAssertTrue(short.contains("Sweep in progress"))
+        let full = ThreatEvaluator.reason(for: value, badge: .idle, threat: nil, bssidMismatch: false, sweeping: true)
+        XCTAssertTrue(full.contains("shield is grey"))
+    }
+
     func testBlueWhenWiFiOffAndWired() {
         let value = snapshot(powered: false, connected: false, wired: "en5")
         XCTAssertEqual(ThreatEvaluator.badge(for: value, activeThreat: false, bssidMismatch: false), .blue)

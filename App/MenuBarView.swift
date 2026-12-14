@@ -38,10 +38,11 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("NetGuard: \(model.badge.title)")
                     .font(.headline)
-                Text(model.statusDetail)
+                Text(model.statusSummary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .help(model.statusDetail)
             }
         }
     }
@@ -149,13 +150,28 @@ struct MenuBarView: View {
                 Text("Sweeping the airwaves\u{2026} Wi-Fi is paused. \(secondsLeft) s left.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        case .restoring:
+            VStack(alignment: .leading, spacing: 4) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Sweep finished. Putting Wi-Fi back as it was\u{2026}")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         default:
             VStack(alignment: .leading, spacing: 6) {
                 if confirmingSweep {
-                    Text("Wi-Fi will pause for 30 seconds while NetGuard listens, then reconnect.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                    Text(
+                        model.snapshot.poweredOn
+                            ? "Wi-Fi will pause for 30 seconds while NetGuard listens, then reconnect."
+                            : "Wi-Fi is off. NetGuard will switch it on for 30 seconds while it listens, then switch it off again."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button("Start Sweep") {
                             confirmingSweep = false
