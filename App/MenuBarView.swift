@@ -166,10 +166,20 @@ struct MenuBarView: View {
                     Text(summary.message)
                         .font(.caption)
                         .foregroundStyle(summary.isThreat ? .red : .secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 case .failed(let problem):
-                    Text(problem).font(.caption).foregroundStyle(.orange)
+                    Text(problem)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 default:
                     EmptyView()
+                }
+                if let notice = model.reconnectNotice {
+                    Text(notice)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

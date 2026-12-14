@@ -564,14 +564,16 @@ final class WiFiMonitor {
         snapshot.poweredOn = interface.powerOn()
         guard snapshot.poweredOn else { return snapshot }
         let channel = interface.wlanChannel()
-        snapshot.connected = channel != nil
+        let rssi = interface.rssiValue()
         snapshot.ssid = interface.ssid()
         snapshot.bssid = interface.bssid()?.lowercased()
-        if let channel {
+        // A channel alone is not a connection: after a sweep the radio can still
+        // report the last channel it listened on while joined to nothing.
+        snapshot.connected = channel != nil && (rssi != 0 || snapshot.ssid != nil)
+        if let channel, snapshot.connected {
             snapshot.band = WiFiBand(channel.channelBand)
             snapshot.channel = channel.channelNumber
             snapshot.security = SecurityKind(interface.security())
-            let rssi = interface.rssiValue()
             snapshot.rssi = rssi == 0 ? nil : rssi
         }
         return snapshot
@@ -595,19 +597,38 @@ final class WiFiMonitor {
         CWWiFiClient.shared().interface()?.disassociate()
     }
 
-    /// Turns Wi-Fi off and on so macOS rejoins the preferred network.
-    func reconnect() async {
-        guard let interface = CWWiFiClient.shared().interface() else { return }
+    /// Turns Wi-Fi off and on so macOS rejoins the preferred network. If it does
+    /// not rejoin by itself, tries the network it was on by name. Returns whether
+    /// Wi-Fi is connected again.
+    func reconnect(to ssid: String?) async -> Bool {
+        guard let interface = CWWiFiClient.shared().interface() else { return false }
         let name = interface.interfaceName ?? "en0"
         do {
             try interface.setPower(false)
-            try await Task.sleep(nanoseconds: 1_000_000_000)
+            try await Task.sleep(nanoseconds: 2_000_000_000)
             try interface.setPower(true)
         } catch {
             _ = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportpower", name, "on"])
         }
-        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        if await waitForConnection(seconds: 15) {
+            await refresh()
+            return true
+        }
+        if let ssid, let data = ssid.data(using: .utf8),
+           let network = (try? interface.scanForNetworks(withSSID: data))?.first {
+            try? interface.associate(to: network, password: nil)
+            _ = await waitForConnection(seconds: 10)
+        }
         await refresh()
+        return readWiFi().connected
+    }
+
+    private func waitForConnection(seconds: Int) async -> Bool {
+        for _ in 0..<seconds {
+            if readWiFi().connected { return true }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+        return readWiFi().connected
     }
 }
 
@@ -636,6 +657,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var lanGuardOn = false
     @Published private(set) var lanGuardNotice: String?
     @Published private(set) var sweepState: SweepState = .idle
+    @Published private(set) var reconnectNotice: String?
     @Published private(set) var flipperState: FlipperState = .off
     @Published private(set) var flipperEnabled = false
 
@@ -726,6 +748,8 @@ final class AppModel: ObservableObject {
     /// Alerts when the band, security or access point changes to something
     /// weaker than the optimal baseline, rather than every 15 seconds.
     private func evaluatePosture(_ new: WiFiSnapshot) {
+        // Wi-Fi is deliberately paused during a sweep; readings then are not changes.
+        if case .running = sweepState { return }
         guard new.connected else {
             lastPostureKey = nil
             return
@@ -838,9 +862,11 @@ final class AppModel: ObservableObject {
         let interface = snapshot.interfaceName
         let seconds = 30
         let resumeLANGuard = lanGuardOn
+        let ssidBefore = snapshot.ssid
 
         sweepTask = Task { @MainActor [self] in
             if resumeLANGuard { tshark.stopLANGuard() }
+            reconnectNotice = nil
             sweepState = .running(secondsLeft: seconds)
             wifi.disassociate()
 
@@ -854,7 +880,10 @@ final class AppModel: ObservableObject {
             }
             let run = await tshark.sweep(interface: interface, seconds: seconds)
             ticker.cancel()
-            await wifi.reconnect()
+            let rejoined = await wifi.reconnect(to: ssidBefore)
+            if !rejoined {
+                reconnectNotice = "Wi-Fi did not rejoin on its own. Turn Wi-Fi off and on in the menu bar to reconnect."
+            }
             if resumeLANGuard { tshark.startLANGuard(interface: interface) }
 
             if let problem = run.errorText, run.lines.isEmpty {
