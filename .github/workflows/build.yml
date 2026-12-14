@@ -2,8 +2,9 @@
 name: Build
 
 on:
+  # Every branch push runs the checks, because the main branch only accepts
+  # commits that already passed them on another branch.
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
