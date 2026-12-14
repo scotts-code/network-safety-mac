@@ -1,0 +1,59 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+DerivedData/
+build/
+*.xcodeproj/
+*.xcworkspace/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Privacy (see CONTRIBUTING.md, "Privacy"). Tools/privacy_check.py enforces
+# these rules in the git hooks and in CI; this list keeps them out of
+# `git add` by accident.
+
+# Your private blocklist of names, networks and device addresses: never committed
+.privacy-blocklist
+
+# Captures, logs and identifiers from your own network
+*.pcap
+*.pcapng
+*.cap
+*.har
+*.log
+*.crash
+*.ips
+*.diag
+
+# Screenshots and recordings often show SSIDs or BSSIDs
+Screenshot*.png
+Screen Shot*.png
+*.mov
+*.mp4
+
+# Local data and secrets
+*.sqlite
+*.sqlite3
+*.db
+.env
+.env.*
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.provisionprofile
+*.mobileconfig
+UserData/
+Captures/
+
+# Python
+__pycache__/
+*.pyc

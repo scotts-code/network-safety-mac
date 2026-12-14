@@ -1,0 +1,52 @@
+# XcodeGen spec. Generate the project with: brew install xcodegen && xcodegen generate
+name: NetGuard
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    # Leave the team empty in committed files. Set it in Xcode (Signing & Capabilities).
+    DEVELOPMENT_TEAM: ""
+targets:
+  NetGuard:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+          - NetGuard.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: NetGuard
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.NetGuard
+        INFOPLIST_FILE: App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: App/NetGuard.entitlements
+        # App Sandbox is off (see entitlements). Hardened Runtime stays on.
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+  NetGuardTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: NetGuard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.NetGuardTests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  NetGuard:
+    build:
+      targets:
+        NetGuard: all
+        NetGuardTests: [test]
+    test:
+      targets:
+        - NetGuardTests

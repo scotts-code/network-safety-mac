@@ -1,0 +1,74 @@
+# NetGuard: privacy check first, then build on macOS for every push and pull request.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs first. Nothing else runs if it fails. Make it a required status
+  # check in the branch rules for main.
+  privacy:
+    name: Privacy check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # every commit, so leaks in history are caught too
+
+      - name: Self-test the privacy check
+        run: python3 Tools/test_privacy_check.py
+
+      - name: Check files and every commit for personal information
+        env:
+          PRIVACY_BLOCKLIST: ${{ secrets.PRIVACY_BLOCKLIST }}
+        run: python3 Tools/privacy_check.py --all --history
+
+  build:
+    name: Build macOS app
+    needs: privacy
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project NetGuard.xcodeproj \
+            -scheme NetGuard \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | tail -n 80
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project NetGuard.xcodeproj \
+            -scheme NetGuard \
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            | tail -n 80
