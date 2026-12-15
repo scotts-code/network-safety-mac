@@ -211,7 +211,7 @@ extension ShieldState {
             )
             full.draw(in: box)
             NSGraphicsContext.saveGraphicsState()
-            NSRect(x: box.minX, y: box.minY, width: box.width / 2, height: box.height).addClip()
+            NSBezierPath(rect: NSRect(x: box.minX, y: box.minY, width: box.width / 2, height: box.height)).addClip()
             leftShape.draw(in: box)
             NSGraphicsContext.restoreGraphicsState()
             return true
