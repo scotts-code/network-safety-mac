@@ -7,6 +7,7 @@ import SwiftUI
 struct MenuBarView: View {
     @EnvironmentObject private var model: AppModel
     @State private var confirmingSweep = false
+    @State private var showingDetail = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -42,9 +43,19 @@ struct MenuBarView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .help(model.statusDetail)
+                if showingDetail {
+                    Text(model.statusDetail)
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(showingDetail ? "Click to hide details" : "Click for details")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { showingDetail.toggle() }
+        .help(model.statusDetail)
     }
 
     // MARK: Status
