@@ -72,29 +72,76 @@ enum ShieldEvaluator {
     /// A sweep result fades to grey after this long.
     static let sweepResultLifetime: TimeInterval = 3600
 
+    static func bandRating(_ band: WiFiBand) -> HalfColor {
+        switch band {
+        case .ghz6: return .green
+        case .ghz5: return .yellow
+        case .ghz2_4: return .orange
+        case .unknown: return .yellow
+        }
+    }
+
+    static func securityRating(_ security: WiFiSecurity) -> HalfColor {
+        switch security {
+        case .wpa3Personal: return .green
+        case .wpa2Personal, .wpa3Transition: return .yellow
+        case .wpa: return .orange
+        case .open, .wep: return .red
+        case .other, .unknown: return .yellow
+        }
+    }
+
     /// The left half: the worse of the band rating and the security rating.
     static func configuration(for snapshot: WiFiSnapshot) -> HalfColor {
         if !snapshot.poweredOn {
             return snapshot.wiredInterface != nil ? .blue : .grey
         }
         guard snapshot.connected else { return .grey }
-
-        let band: HalfColor
-        switch snapshot.band {
-        case .ghz6: band = .green
-        case .ghz5: band = .yellow
-        case .ghz2_4: band = .orange
-        case .unknown: band = .yellow
-        }
-        let security: HalfColor
-        switch snapshot.security {
-        case .wpa3Personal: security = .green
-        case .wpa2Personal, .wpa3Transition: security = .yellow
-        case .wpa: security = .orange
-        case .open, .wep: security = .red
-        case .other, .unknown: security = .yellow
-        }
+        let band = bandRating(snapshot.band)
+        let security = securityRating(snapshot.security)
         return band.severity >= security.severity ? band : security
+    }
+
+    static func colorName(_ color: HalfColor) -> String {
+        switch color {
+        case .green: return "green"
+        case .yellow: return "yellow"
+        case .orange: return "orange"
+        case .red: return "red"
+        case .blue: return "blue"
+        case .grey: return "grey"
+        }
+    }
+
+    /// Plain-words reason for the left half's color.
+    static func configurationText(for snapshot: WiFiSnapshot) -> String {
+        let color = configuration(for: snapshot)
+        let head = "Left half (configuration) is \(colorName(color))"
+        if !snapshot.poweredOn {
+            return snapshot.wiredInterface != nil
+                ? head + ": connected by cable only, with Wi-Fi turned off."
+                : head + ": Wi-Fi is turned off and no cable connection was found."
+        }
+        guard snapshot.connected else { return head + ": Wi-Fi is on but not connected to a network." }
+
+        let band: String
+        switch snapshot.band {
+        case .ghz6: band = "the 6 GHz band is the best available"
+        case .ghz5: band = "the 5 GHz band is good, but 6 GHz is better"
+        case .ghz2_4: band = "the 2.4 GHz band is slow and crowded, and 5 or 6 GHz is better"
+        case .unknown: band = "the Wi-Fi band could not be read"
+        }
+        let security: String
+        switch snapshot.security {
+        case .wpa3Personal: security = "WPA3 encryption is the strongest available"
+        case .wpa2Personal: security = "WPA2 encryption is good, but WPA3 is stronger"
+        case .wpa3Transition: security = "WPA3 Transition also allows older WPA2 devices, and full WPA3 is stronger"
+        case .wpa: security = "WPA encryption is outdated, and WPA2 or WPA3 is stronger"
+        case .open: security = "this network has no encryption, so anyone nearby can read your traffic"
+        case .wep: security = "WEP encryption is broken, so anyone nearby can read your traffic"
+        case .other, .unknown: security = "the encryption type could not be read"
+        }
+        return head + ": " + band + "; " + security + "."
     }
 
     static func shield(
@@ -118,21 +165,22 @@ enum ShieldEvaluator {
         return ShieldState(left: left, right: .grey)
     }
 
-    /// One sentence about the right half, for the hover text.
+    /// Plain-words reason for the right half's color.
     static func operationsText(for state: ShieldState, wired: Bool) -> String {
+        let head = "Right half (threats) is "
         switch (state.right, state.rightDimmed) {
         case (.red, false):
-            return "Right half red: a threat is active. See the threat log."
+            return head + "red: a threat is active. See the threat log."
         case (.red, true):
-            return "Right half red, faded: the last sweep found a threat. It fades to grey after an hour."
+            return head + "red, faded: the last sweep found a threat. It fades to grey after an hour."
         case (.green, false):
-            return "Right half green: NetGuard is watching and has found nothing."
+            return head + "green: NetGuard is watching and has found no threats."
         case (.green, true):
-            return "Right half green, faded: the last sweep found nothing. It fades to grey after an hour."
+            return head + "green, faded: the last sweep found no threats. It fades to grey after an hour."
         default:
             return wired
-                ? "Right half grey: NetGuard does not watch wired connections. Run a sweep to check the airwaves."
-                : "Right half grey: nothing is watching right now. Turn on LAN Guard or run a sweep."
+                ? head + "grey: NetGuard does not watch wired connections. Run a sweep to check the airwaves."
+                : head + "grey: nothing is watching right now. Turn on LAN Guard or run a sweep."
         }
     }
 }

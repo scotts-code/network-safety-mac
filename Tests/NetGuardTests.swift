@@ -473,6 +473,20 @@ final class ShieldEvaluatorTests: XCTestCase {
     func testOperationsTextExplainsTheRightHalf() {
         XCTAssertTrue(ShieldEvaluator.operationsText(for: ShieldState(left: .blue, right: .grey), wired: true).contains("wired"))
         XCTAssertTrue(ShieldEvaluator.operationsText(for: ShieldState(left: .green, right: .grey), wired: false).contains("nothing is watching"))
+        XCTAssertTrue(ShieldEvaluator.operationsText(for: ShieldState(left: .green, right: .green), wired: false).contains("found no threats"))
         XCTAssertTrue(ShieldEvaluator.operationsText(for: ShieldState(left: .green, right: .red), wired: false).contains("threat is active"))
+    }
+
+    func testConfigurationTextNamesTheColorAndBothReasons() {
+        let text = ShieldEvaluator.configurationText(for: snapshot(band: .ghz5, security: .wpa2Personal))
+        XCTAssertTrue(text.contains("yellow"))
+        XCTAssertTrue(text.contains("5 GHz"))
+        XCTAssertTrue(text.contains("WPA2"))
+        XCTAssertTrue(text.contains("WPA3"))
+        let open = ShieldEvaluator.configurationText(for: snapshot(band: .ghz6, security: .open))
+        XCTAssertTrue(open.contains("red"))
+        XCTAssertTrue(open.contains("no encryption"))
+        let wired = ShieldEvaluator.configurationText(for: snapshot(powered: false, connected: false, wired: "en5"))
+        XCTAssertTrue(wired.contains("blue"))
     }
 }

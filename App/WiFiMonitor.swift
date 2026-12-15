@@ -897,13 +897,20 @@ final class AppModel: ObservableObject {
 
     /// The line under the status title: what is causing the current rating.
     var statusDetail: String {
-        ThreatEvaluator.reason(
-            for: snapshot,
-            badge: badge,
-            threat: alerts.activeThreatCategory()?.title,
-            bssidMismatch: bssidMismatch,
-            sweeping: sweepBusy
-        ) + "\n" + ShieldEvaluator.operationsText(for: shield, wired: !snapshot.poweredOn)
+        var lines: [String] = []
+        // The cause of a red right half, or why the shield is grey mid-sweep.
+        if badge == .red || sweepBusy {
+            lines.append(ThreatEvaluator.reason(
+                for: snapshot,
+                badge: badge,
+                threat: alerts.activeThreatCategory()?.title,
+                bssidMismatch: bssidMismatch,
+                sweeping: sweepBusy
+            ))
+        }
+        lines.append(ShieldEvaluator.configurationText(for: snapshot))
+        lines.append(ShieldEvaluator.operationsText(for: shield, wired: !snapshot.poweredOn))
+        return lines.joined(separator: "\n")
     }
 
     /// The short version of the line above, shown under the status title.
