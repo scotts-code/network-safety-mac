@@ -599,6 +599,9 @@ final class WiFiMonitor {
         onUpdate?(snapshot)
     }
 
+    /// A fresh reading, for decisions that cannot wait for the next refresh.
+    func currentSnapshot() -> WiFiSnapshot { readWiFi() }
+
     private func readWiFi() -> WiFiSnapshot {
         var snapshot = WiFiSnapshot()
         guard let interface = CWWiFiClient.shared().interface() else { return snapshot }
@@ -1036,14 +1039,17 @@ final class AppModel: ObservableObject {
         guard tsharkAvailability == .ready else { return }
         if sweepBusy { return }
 
-        let watched = pins.watchedSSIDs.union(snapshot.ssid.map { [$0] } ?? [])
+        // The shown snapshot can be up to 15 seconds old, so a Wi-Fi switch
+        // flipped just before pressing the button would be missed. Read live.
+        let live = wifi.currentSnapshot()
+        let watched = pins.watchedSSIDs.union(live.ssid.map { [$0] } ?? [])
         var known = pins.allBSSIDs
-        if let bssid = snapshot.bssid { known.insert(bssid.lowercased()) }
-        let interface = snapshot.interfaceName
+        if let bssid = live.bssid { known.insert(bssid.lowercased()) }
+        let interface = live.interfaceName
         let seconds = 30
-        let wifiWasOff = !snapshot.poweredOn
+        let wifiWasOff = !live.poweredOn
         let resumeLANGuard = lanGuardOn && !wifiWasOff
-        let ssidBefore = snapshot.ssid
+        let ssidBefore = live.ssid
 
         sweepTask = Task { @MainActor [self] in
             reconnectNotice = nil
