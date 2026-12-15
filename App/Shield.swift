@@ -81,7 +81,7 @@ enum ShieldEvaluator {
         }
     }
 
-    static func securityRating(_ security: WiFiSecurity) -> HalfColor {
+    static func securityRating(_ security: SecurityKind) -> HalfColor {
         switch security {
         case .wpa3Personal: return .green
         case .wpa2Personal, .wpa3Transition: return .yellow
