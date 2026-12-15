@@ -32,9 +32,7 @@ struct MenuBarView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(nsImage: model.shield.menuBarImage(title: model.badge.title))
-                .resizable()
-                .scaledToFit()
+            Image(nsImage: model.shield.menuBarImage(title: model.badge.title, side: 26))
                 .frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text("NetGuard: \(model.badge.title)")

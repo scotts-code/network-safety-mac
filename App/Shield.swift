@@ -188,28 +188,32 @@ enum ShieldEvaluator {
 // MARK: - Drawing
 
 extension ShieldState {
-    /// The two-tone shield. `shield.lefthalf.filled` has a single color layer,
-    /// so a palette cannot color its right half. Instead a full shield in the
-    /// right color is drawn first and the left-half shield in the left color on
-    /// top. A non-template image keeps the colors in the menu bar.
-    func menuBarImage(title: String) -> NSImage {
+    /// The two-tone shield: one shield shape in the right half's color, then
+    /// the same shape in the left half's color clipped at its exact center, so
+    /// the split is identical at every size. A non-template image keeps the
+    /// colors in the menu bar.
+    func menuBarImage(title: String, side: CGFloat = 20) -> NSImage {
         let rightColor = rightDimmed ? right.nsColor.withAlphaComponent(0.5) : right.nsColor
-        let layers: [(String, NSColor)] = [("shield.fill", rightColor), ("shield.lefthalf.filled", left.nsColor)]
-        let canvas = NSSize(width: 20, height: 20)
-        let image = NSImage(size: canvas, flipped: false) { rect in
-            for (name, color) in layers {
-                let size = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
+        let leftColor = left.nsColor
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            func shield(_ color: NSColor) -> NSImage? {
+                let size = NSImage.SymbolConfiguration(pointSize: side * 0.8, weight: .regular)
                 let palette = NSImage.SymbolConfiguration(paletteColors: [color])
-                guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-                    .withSymbolConfiguration(size.applying(palette)) else { continue }
-                let box = NSRect(
-                    x: (rect.width - symbol.size.width) / 2,
-                    y: (rect.height - symbol.size.height) / 2,
-                    width: symbol.size.width,
-                    height: symbol.size.height
-                )
-                symbol.draw(in: box)
+                return NSImage(systemSymbolName: "shield.fill", accessibilityDescription: nil)?
+                    .withSymbolConfiguration(size.applying(palette))
             }
+            guard let full = shield(rightColor), let leftShape = shield(leftColor) else { return true }
+            let box = NSRect(
+                x: (rect.width - full.size.width) / 2,
+                y: (rect.height - full.size.height) / 2,
+                width: full.size.width,
+                height: full.size.height
+            )
+            full.draw(in: box)
+            NSGraphicsContext.saveGraphicsState()
+            NSRect(x: box.minX, y: box.minY, width: box.width / 2, height: box.height).addClip()
+            leftShape.draw(in: box)
+            NSGraphicsContext.restoreGraphicsState()
             return true
         }
         image.isTemplate = false
