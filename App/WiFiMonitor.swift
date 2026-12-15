@@ -621,6 +621,12 @@ final class WiFiMonitor {
         return snapshot
     }
 
+    /// Drops the current association. Needed before a monitor-mode capture:
+    /// without it the capture stays attached to the network and hears nothing.
+    func disassociate() {
+        CWWiFiClient.shared().interface()?.disassociate()
+    }
+
     func switchOn() async -> Bool {
         guard let interface = CWWiFiClient.shared().interface() else { return false }
         await setPower(true, on: interface)
@@ -678,7 +684,19 @@ final class WiFiMonitor {
         try? await Task.sleep(nanoseconds: 3_000_000_000)
         let on = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportpower", name, "on"])
         attempts.append("system power cycle: \(Self.shorten(off) + " / " + Self.shorten(on))")
-        _ = await waitForConnection(seconds: 15)
+        if await waitForConnection(seconds: 15) {
+            await refresh()
+            return ReconnectResult(connected: true, detail: attempts.joined(separator: "; "))
+        }
+
+        // Joining the network again by hand is what clears macOS's
+        // "left on purpose" state. The system command may use the saved
+        // password itself; NetGuard never reads or passes a password.
+        if let ssid {
+            let join = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportnetwork", name, ssid])
+            attempts.append("system join: \(Self.shorten(join))")
+            _ = await waitForConnection(seconds: 10)
+        }
         await refresh()
         return ReconnectResult(connected: readWiFi().connected, detail: attempts.joined(separator: "; "))
     }
@@ -1075,6 +1093,7 @@ final class AppModel: ObservableObject {
                     return
                 }
             }
+            wifi.disassociate()
 
             let ticker = Task { @MainActor [self] in
                 var left = seconds

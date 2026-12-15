@@ -285,7 +285,7 @@ final class TSharkRunner: @unchecked Sendable {
     // MARK: 30-second RF airwave sweep
 
     /// Listens in monitor mode for `seconds` and returns the matching frames as
-    /// `subtype|bssid|ssid` lines. Monitor mode drops the Wi-Fi connection by itself.
+    /// `subtype|bssid|ssid` lines. The caller disassociates Wi-Fi first.
     func sweep(interface: String, seconds: Int) async -> SweepRun {
         await withCheckedContinuation { continuation in
             let process = Process()
