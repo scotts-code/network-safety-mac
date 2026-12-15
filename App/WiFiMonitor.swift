@@ -621,13 +621,6 @@ final class WiFiMonitor {
         return snapshot
     }
 
-    /// Drops the current association. Needed before a monitor-mode capture on
-    /// Apple Silicon.
-    func disassociate() {
-        CWWiFiClient.shared().interface()?.disassociate()
-    }
-
-    /// Powers the radio on. Returns false if macOS refuses.
     func switchOn() async -> Bool {
         guard let interface = CWWiFiClient.shared().interface() else { return false }
         await setPower(true, on: interface)
@@ -1082,7 +1075,6 @@ final class AppModel: ObservableObject {
                     return
                 }
             }
-            wifi.disassociate()
 
             let ticker = Task { @MainActor [self] in
                 var left = seconds
