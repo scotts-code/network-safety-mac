@@ -655,55 +655,18 @@ final class WiFiMonitor {
         }
     }
 
-    /// Turns Wi-Fi off and on so macOS rejoins its preferred network. If that
-    /// does not work, tries the same power cycle through the system's own
-    /// Wi-Fi command. NetGuard cannot read saved passwords, so it never tries
-    /// to join a network itself. The detail text records what each attempt
-    /// returned, so a failure can be understood.
+    /// Gives macOS a few seconds to rejoin on its own. NetGuard cannot join a
+    /// protected network for the person: macOS refuses to let an app do that
+    /// without the saved password, which NetGuard must never read. After a
+    /// deliberate disconnect macOS usually waits for the person to choose the
+    /// network again.
     func reconnect(to ssid: String?) async -> ReconnectResult {
-        guard let interface = CWWiFiClient.shared().interface() else {
-            return ReconnectResult(connected: false, detail: "no Wi-Fi interface")
-        }
-        let name = interface.interfaceName ?? "en0"
-        var attempts: [String] = []
-
-        do {
-            try interface.setPower(false)
-            try await Task.sleep(nanoseconds: 2_000_000_000)
-            try interface.setPower(true)
-            attempts.append("power cycle ok")
-        } catch {
-            attempts.append("power cycle: \(error.localizedDescription)")
-        }
-        if await waitForConnection(seconds: 12) {
+        if await waitForConnection(seconds: 6) {
             await refresh()
-            return ReconnectResult(connected: true, detail: attempts.joined(separator: "; "))
-        }
-
-        let off = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportpower", name, "off"])
-        try? await Task.sleep(nanoseconds: 3_000_000_000)
-        let on = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportpower", name, "on"])
-        attempts.append("system power cycle: \(Self.shorten(off) + " / " + Self.shorten(on))")
-        if await waitForConnection(seconds: 15) {
-            await refresh()
-            return ReconnectResult(connected: true, detail: attempts.joined(separator: "; "))
-        }
-
-        // Joining the network again by hand is what clears macOS's
-        // "left on purpose" state. The system command may use the saved
-        // password itself; NetGuard never reads or passes a password.
-        if let ssid {
-            let join = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportnetwork", name, ssid])
-            attempts.append("system join: \(Self.shorten(join))")
-            _ = await waitForConnection(seconds: 10)
+            return ReconnectResult(connected: true, detail: "rejoined on its own")
         }
         await refresh()
-        return ReconnectResult(connected: readWiFi().connected, detail: attempts.joined(separator: "; "))
-    }
-
-    private static func shorten(_ output: String?) -> String {
-        let text = (output ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? "no output" : String(text.prefix(60))
+        return ReconnectResult(connected: readWiFi().connected, detail: "macOS did not rejoin")
     }
 
     private func waitForConnection(seconds: Int) async -> Bool {
@@ -1112,7 +1075,7 @@ final class AppModel: ObservableObject {
             } else {
                 let result = await wifi.reconnect(to: ssidBefore)
                 if !result.connected {
-                    reconnectNotice = "Wi-Fi did not rejoin on its own. Turn Wi-Fi off and on in the menu bar to reconnect. (\(result.detail))"
+                    reconnectNotice = "Wi-Fi is not connected. macOS does not let apps rejoin for you after a sweep. Choose your network in the Wi-Fi menu in the menu bar."
                 } else if let before = ssidBefore, let now = snapshot.ssid, before != now {
                     reconnectNotice = "Wi-Fi rejoined a different saved network than before."
                 }

@@ -177,7 +177,7 @@ struct MenuBarView: View {
                 if confirmingSweep {
                     Text(
                         model.snapshot.poweredOn
-                            ? "Wi-Fi will pause for 30 seconds while NetGuard listens, then reconnect."
+                            ? "Wi-Fi will disconnect for 30 seconds while NetGuard listens. macOS may not rejoin on its own afterward, so be ready to choose your network again in the Wi-Fi menu."
                             : "Wi-Fi is off. NetGuard will switch it on for 30 seconds while it listens, then switch it off again."
                     )
                     .font(.caption)
