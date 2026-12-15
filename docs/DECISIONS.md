@@ -34,3 +34,39 @@ Newest last. Add a line whenever a choice is made or changed.
 - **2026-12-14** Wi-Fi rejoin conclusion: the explicit disassociate is required for the capture (without it the sweep hears nothing), but it leaves macOS in a deliberate-disconnect state; power cycles do not clear it, and joining by app fails (CoreWLAN temporary error, networksetup error -3900) because macOS gives apps no way to join a protected network without the saved password, which NetGuard must never read. So after a sweep the person chooses their network again. NetGuard now waits 6 seconds, then says so plainly, and the pre-sweep warning says it up front. Consequence: no automatic scheduled sweeps, since each one would disconnect Wi-Fi until the person reconnects by hand.
 - **2026-12-14** Sweep now reads Wi-Fi state live when started. The shown snapshot refreshes every 15 seconds, so turning Wi-Fi off and sweeping soon after made NetGuard think it was still on: it skipped switching Wi-Fi on first and the capture heard nothing.
 - **2026-12-14** Shield drawing: both halves are now the same full shield shape, the left color clipped at the exact center, instead of a full shield plus a separate left-half symbol. The two symbols could differ in size, so the split sat in a slightly different place in the menu bar and the popover. The popover icon is drawn at its own size, not scaled.
+
+## 2026-12-14: Future idea, a dedicated Wi-Fi sensor device
+
+Idea only; nothing is built and no code depends on it. Details will decide
+what is practical once the hardware exists and people have used it.
+
+**Why it matters.** A sweep has to use the Mac's own radio, which drops the
+Wi-Fi connection, and macOS then will not rejoin on its own (see the entries
+above). A separate device with its own radio could listen all the time while
+the Mac stays connected. The Flipper One (Linux, MediaTek MT7921AU Wi-Fi
+chip with monitor mode, 2.4, 5 and 6 GHz) is one candidate. Its Kickstarter
+reports that custom firmware on that chip can capture raw radio samples,
+which would add a channel-level view (how busy each channel is, interference,
+jamming that never produces a readable Wi-Fi frame). That claim is the
+project's own and unverified.
+
+**Possible shapes.**
+- A sensor the Mac app listens to, like the Flipper Zero board does today.
+- A variant of the app that runs on the device and sends alerts to the Mac,
+  for example over Bluetooth or USB.
+
+**Hooks worth keeping in mind now (not built):**
+- Keep the sensor's events separate from how they arrive. A small, versioned
+  line format for events (deauth count, rogue beacon, channel busy) parsed by
+  a pure, tested type, like `MarauderLineParser`, so the same parser works
+  over USB serial today and Bluetooth later.
+- Keep one path from any sensor into `AlertCenter`, so a new sensor adds a
+  parser and a transport, not new alert logic.
+- A future "interference" alert category would be new; do not add it until
+  a sensor can actually report it.
+
+**Rules a sensor must still meet.** Passive and defensive only. Nothing
+leaves the Mac. Bluetooth would need CoreBluetooth added to the allowed
+imports in `Tools/privacy_check.py` and a Bluetooth permission prompt, a
+decision to make when the hardware arrives, not before. No device names or
+addresses in the repo.
