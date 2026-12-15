@@ -656,9 +656,11 @@ final class WiFiMonitor {
         }
     }
 
-    /// Turns Wi-Fi off and on so macOS rejoins its preferred network. If it
-    /// does not, tries the network it was on by name. The detail text records
-    /// what each attempt returned, so a failure can be understood.
+    /// Turns Wi-Fi off and on so macOS rejoins its preferred network. If that
+    /// does not work, tries the same power cycle through the system's own
+    /// Wi-Fi command. NetGuard cannot read saved passwords, so it never tries
+    /// to join a network itself. The detail text records what each attempt
+    /// returned, so a failure can be understood.
     func reconnect(to ssid: String?) async -> ReconnectResult {
         guard let interface = CWWiFiClient.shared().interface() else {
             return ReconnectResult(connected: false, detail: "no Wi-Fi interface")
@@ -673,29 +675,17 @@ final class WiFiMonitor {
             attempts.append("power cycle ok")
         } catch {
             attempts.append("power cycle: \(error.localizedDescription)")
-            let off = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportpower", name, "off"])
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            let on = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportpower", name, "on"])
-            attempts.append("networksetup: \(Self.shorten(off) + " / " + Self.shorten(on))")
         }
-        if await waitForConnection(seconds: 15) {
+        if await waitForConnection(seconds: 12) {
             await refresh()
             return ReconnectResult(connected: true, detail: attempts.joined(separator: "; "))
         }
 
-        if let ssid, let data = ssid.data(using: .utf8) {
-            do {
-                if let network = try interface.scanForNetworks(withSSID: data).first {
-                    try interface.associate(to: network, password: nil)
-                    attempts.append("join by name ok")
-                } else {
-                    attempts.append("join by name: network not seen")
-                }
-            } catch {
-                attempts.append("join by name: \(error.localizedDescription)")
-            }
-            _ = await waitForConnection(seconds: 10)
-        }
+        let off = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportpower", name, "off"])
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        let on = await CommandRunner.run("/usr/sbin/networksetup", ["-setairportpower", name, "on"])
+        attempts.append("system power cycle: \(Self.shorten(off) + " / " + Self.shorten(on))")
+        _ = await waitForConnection(seconds: 15)
         await refresh()
         return ReconnectResult(connected: readWiFi().connected, detail: attempts.joined(separator: "; "))
     }
