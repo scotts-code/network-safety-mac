@@ -70,3 +70,29 @@ leaves the Mac. Bluetooth would need CoreBluetooth added to the allowed
 imports in `Tools/privacy_check.py` and a Bluetooth permission prompt, a
 decision to make when the hardware arrives, not before. No device names or
 addresses in the repo.
+
+## 2026-12-18: Manual Wi-Fi reconnect after a sweep is permanent
+
+**Decision.** After the 30-second Mac sweep, the user chooses their network
+again in the Wi-Fi menu. NetGuard does not try to rejoin for them, and
+scheduled or automatic sweeps stay shelved.
+
+**Why.** The sweep must disassociate Wi-Fi first (without it the capture hears
+no beacons). macOS treats that as a deliberate disconnect and does not rejoin,
+and an app cannot join a protected network without the saved password.
+Tried and failed: power cycling through CoreWLAN and `networksetup`, joining
+by name through CoreWLAN (temporary error), `networksetup -setairportnetwork`
+with no password (error -3900, also with an empty password), and a user's own
+Shortcuts and VPN combinations. Reading the saved password from the keychain
+was rejected: it needs an administrator prompt for a standard user and means
+handling Wi-Fi passwords.
+
+**Consequences.**
+- The pre-sweep warning and the post-sweep message say this plainly.
+- Continuous watching without losing the connection is the Flipper sensor's
+  job (and a future dedicated sensor's), not the Mac sweep's.
+- The Linux virtual machine route for a USB Wi-Fi adapter is an add-on for
+  skilled users, not part of the app: macOS has no general USB passthrough
+  for Apple's own virtualization yet, and bundling a Linux image would break
+  the Apple-frameworks-only and nothing-leaves-the-Mac rules. A future sensor
+  would reach the app through the event hooks above, not an embedded VM.
