@@ -96,3 +96,8 @@ handling Wi-Fi passwords.
   for Apple's own virtualization yet, and bundling a Linux image would break
   the Apple-frameworks-only and nothing-leaves-the-Mac rules. A future sensor
   would reach the app through the event hooks above, not an embedded VM.
+
+**Revisit if macOS changes.** This is a limit of today's macOS, not a rule of
+the app. If a future macOS release lets an app rejoin a saved network after a
+deliberate disconnect, or lets a sweep listen without disassociating first,
+reconsider automatic rejoin and scheduled sweeps.
