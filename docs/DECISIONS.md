@@ -19,3 +19,26 @@ Newest last. Add a line whenever a choice is made or changed.
 - **2026-12-13** Hardened Runtime location entitlement added alongside the disabled sandbox so Location can be granted.
 - **2026-12-13** Unit tests skip permission prompts and monitors when hosted by XCTest.
 - **2026-12-13** Privacy check also blocks public IPv6 addresses (ISP-assigned DNS and router addresses show up in the popover).
+
+## 2026-12-18: Flipper setup help and test lines
+
+**Finding.** The Flipper's USB-UART Bridge app starts at 9600 baud, but the Wi-Fi
+board talks at 115200. With the wrong rate the bridge's receive counter rises
+while the text is garbled, so NetGuard reports the Marauder software as not
+detected, and garbled bytes can look like activity. It also took a reset of the
+board after flashing, because the Flipper kept it powered and it never left
+bootloader mode.
+
+**Decision.** The popover has a "Setup and help for the Flipper" panel with the
+steps for each use, a troubleshooting list (check the baud rate first), the
+first-time install steps, and an optional "show what the board is sending" view.
+
+**Test lines.** Off by default. While on, the reader hands over the latest 12
+lines, device addresses are replaced with a placeholder, lines are shortened,
+and nothing is stored or logged. A line can still contain a network name, so the
+panel tells the person to check before sharing. The byte count is kept in
+memory either way.
+
+**Not done yet.** The parser is unchanged. Marauder's documentation gives no
+example serial output, so tightening it and resending `sniffdeauth` after a
+board restart wait for a real sample taken at the correct baud rate.

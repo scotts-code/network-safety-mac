@@ -131,6 +131,7 @@ struct MenuBarView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            FlipperHelpView()
         }
     }
 

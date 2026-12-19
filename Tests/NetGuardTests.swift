@@ -284,3 +284,72 @@ final class AlertCenterTests: XCTestCase {
         XCTAssertFalse(center.hasActiveThreat())
     }
 }
+
+final class FlipperGuideTests: XCTestCase {
+    func testMaskerReplacesDeviceAddresses() {
+        let masked = MarauderLineMasker.mask("Ch: 6 BSSID: 00:00:5e:00:53:01 Client: 00-00-5E-00-53-02")
+        XCTAssertFalse(masked.contains("00:00:5e"))
+        XCTAssertFalse(masked.contains("00-00-5E"))
+        XCTAssertEqual(masked, "Ch: 6 BSSID: xx:xx:xx:xx:xx:xx Client: xx:xx:xx:xx:xx:xx")
+    }
+
+    func testMaskerDropsControlCharactersAndShortensLongLines() {
+        XCTAssertEqual(MarauderLineMasker.mask("ab\u{07}c\u{1B}d"), "abcd")
+        let long = String(repeating: "a", count: 500)
+        XCTAssertEqual(MarauderLineMasker.mask(long).count, MarauderLineMasker.maxLength)
+    }
+
+    func testDiagnosticsCountsBytesAndKeepsOnlyRecentLines() {
+        var diagnostics = FlipperDiagnostics()
+        diagnostics.record(bytes: 10, lines: [])
+        XCTAssertEqual(diagnostics.bytesReceived, 10)
+        XCTAssertTrue(diagnostics.sampleLines.isEmpty)
+
+        let many = (1...30).map { "line \($0)" }
+        diagnostics.record(bytes: 90, lines: many)
+        XCTAssertEqual(diagnostics.bytesReceived, 100)
+        XCTAssertEqual(diagnostics.sampleLines.count, FlipperDiagnostics.maxSampleLines)
+        XCTAssertEqual(diagnostics.sampleLines.last, "line 30")
+        XCTAssertEqual(diagnostics.sampleLines.first, "line 19")
+    }
+
+    func testDiagnosticsSkipsBlankLinesAndMasksAddresses() {
+        var diagnostics = FlipperDiagnostics()
+        diagnostics.record(bytes: 5, lines: ["   ", "", "Client 00:00:5e:00:53:03"])
+        XCTAssertEqual(diagnostics.sampleLines, ["Client xx:xx:xx:xx:xx:xx"])
+    }
+
+    func testClearingSamplesKeepsTheByteCount() {
+        var diagnostics = FlipperDiagnostics()
+        diagnostics.record(bytes: 7, lines: ["hello"])
+        diagnostics.clearSamples()
+        XCTAssertTrue(diagnostics.sampleLines.isEmpty)
+        XCTAssertEqual(diagnostics.bytesReceived, 7)
+    }
+
+    func testCaptureFlagStartsOffAndToggles() {
+        let flag = SampleCaptureFlag()
+        XCTAssertFalse(flag.isOn)
+        flag.isOn = true
+        XCTAssertTrue(flag.isOn)
+    }
+
+    func testGuideCoversTheKeySteps() {
+        let everyTime = FlipperGuide.everyTime.joined(separator: " ")
+        XCTAssertTrue(everyTime.contains("USB-UART Bridge"))
+        XCTAssertTrue(everyTime.contains("115200"))
+        let trouble = FlipperGuide.trouble.joined(separator: " ")
+        XCTAssertTrue(trouble.contains("115200"))
+        XCTAssertTrue(trouble.contains("RESET"))
+        let install = FlipperGuide.install.joined(separator: " ")
+        XCTAssertTrue(install.contains("Clean install"))
+        XCTAssertTrue(install.contains("BOOT"))
+    }
+
+    func testGuideContainsNoLinksOrPersonalNames() {
+        let all = (FlipperGuide.everyTime + FlipperGuide.trouble + FlipperGuide.install
+            + [FlipperGuide.safetyNote, FlipperGuide.testLinesNote]).joined(separator: " ")
+        XCTAssertFalse(all.contains("://"))
+        XCTAssertFalse(all.contains("usbmodemflip_"))
+    }
+}
