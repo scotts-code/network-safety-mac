@@ -22,12 +22,14 @@ Newest last. Add a line whenever a choice is made or changed.
 
 ## 2026-12-18: Flipper setup help and test lines
 
-**Finding.** The Flipper's USB-UART Bridge app starts at 9600 baud, but the Wi-Fi
-board talks at 115200. With the wrong rate the bridge's receive counter rises
-while the text is garbled, so NetGuard reports the Marauder software as not
-detected, and garbled bytes can look like activity. It also took a reset of the
-board after flashing, because the Flipper kept it powered and it never left
-bootloader mode.
+**Finding.** The Flipper's USB-UART Bridge app follows the Mac's baud setting
+("Host"), so its screen shows 9600 whenever no program is connected: macOS puts
+a serial port back to 9600 when the last program closes it. Terminal commands
+that set the speed and exit (`stty`, a one-line `printf`) therefore do not
+stick, which made hand-run tests unreliable. NetGuard opens the port and keeps
+it open at 115200, so it is not affected. The first "not detected" result was
+because the board was still in bootloader mode after flashing: the Flipper kept
+it powered, so it needed a tap of RESET.
 
 **Decision.** The popover has a "Setup and help for the Flipper" panel with the
 steps for each use, a troubleshooting list (check the baud rate first), the

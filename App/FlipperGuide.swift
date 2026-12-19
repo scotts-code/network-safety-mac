@@ -81,13 +81,13 @@ enum FlipperGuide {
     static let everyTime = [
         "Seat the Wi-Fi board on the Flipper's pins.",
         "Turn the Flipper on and plug its USB-C port into this Mac. Use the Flipper's port, not the board's.",
-        "On the Flipper, open Apps, then GPIO, then USB-UART Bridge. In its config, set the baud rate to 115200 (it starts at 9600, which the board cannot read) and leave the pins at 13 and 14. Then start the bridge and leave it running.",
+        "On the Flipper, open Apps, then GPIO, then USB-UART Bridge. In its config, leave the baud rate on Host, which means the Mac decides (NetGuard sets 115200 when it connects) and leave the pins at 13 and 14. Then start the bridge and leave it running.",
         "Tick the Flipper sensor box here. Within about 10 seconds it should say it is listening."
     ]
 
     static let troubleTitle = "If it says the Marauder software is not detected"
     static let trouble = [
-        "Check the Flipper's bridge config first. The baud rate must be 115200. At 9600 the text arrives garbled and nothing is recognized.",
+        "On the Flipper's bridge screen, a baud rate of 9600 is normal when no program is connected, because it follows the last program that used the port. NetGuard sets 115200 when it connects.",
         "The bridge screen shows counters for data sent and received. Sent rising while received stays at zero means the board is not answering.",
         "Tap RESET once on the board, then switch the sensor off and on here.",
         "Only one program can use the port. Close any Terminal session that has it open.",
