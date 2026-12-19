@@ -101,3 +101,9 @@ handling Wi-Fi passwords.
 the app. If a future macOS release lets an app rejoin a saved network after a
 deliberate disconnect, or lets a sweep listen without disassociating first,
 reconsider automatic rejoin and scheduled sweeps.
+
+## 2026-12-18: The sweep warning states the reconnect plainly
+
+The warning before a sweep no longer says macOS "may not" rejoin. It says the
+Wi-Fi will disconnect and the user will need to reconnect by hand from the
+Wi-Fi menu, because that is what happens every time.
