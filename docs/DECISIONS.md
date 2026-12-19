@@ -107,3 +107,32 @@ reconsider automatic rejoin and scheduled sweeps.
 The warning before a sweep no longer says macOS "may not" rejoin. It says the
 Wi-Fi will disconnect and the user will need to reconnect by hand from the
 Wi-Fi menu, because that is what happens every time.
+
+## 2026-12-19: Idea: an offline switch for every connection
+
+**Wish.** Take the Mac fully offline when the owner is away, without unplugging
+Ethernet.
+
+**What is easy.** Wi-Fi: NetGuard already switches it off and on with no
+administrator rights.
+
+**What is hard.** Wired and USB-tethered connections. As far as we know, macOS
+lets only an administrator disable a network service, so a standard user would
+be asked for an admin password each time. Not yet confirmed on the owner's Mac.
+
+**Options.**
+1. Wi-Fi only.
+2. Ask for the administrator password each time.
+3. A one-time administrator setup that lets one account switch connections
+   without a password. Works, but weakens the Mac. Not for client use.
+4. A network filter built on Apple's NetworkExtension framework. The proper
+   route, and a large project. Scoped in `docs/NETWORK_FILTER_SCOPE.md`.
+
+**To confirm first.** `networksetup -listallnetworkservices`, then switching one
+service off and on as a standard user, to see whether it works, asks for a
+password or errors.
+
+**Related.** While deliberately offline, Airwave watch could keep listening
+without ever cutting a connection the person needs.
+
+**Status.** Idea only. Nothing built.
