@@ -87,7 +87,7 @@ enum FlipperGuide {
 
     static let troubleTitle = "If it says the Marauder software is not detected"
     static let trouble = [
-        "On the Flipper's bridge screen, a baud rate of 9600 is normal when no program is connected, because it follows the last program that used the port. NetGuard sets 115200 when it connects.",
+        "The bridge's baud rate is set to Host, so it follows this Mac. NetGuard sets 115200 when it connects. Do not change it on the Flipper.",
         "The bridge screen shows counters for data sent and received. Sent rising while received stays at zero means the board is not answering.",
         "Tap RESET once on the board, then switch the sensor off and on here.",
         "Only one program can use the port. Close any Terminal session that has it open.",

@@ -37,6 +37,9 @@ enum MarauderLine: Equatable {
     /// Startup text and command echoes. Never an alert, even though they
     /// contain the word "deauth".
     case banner
+    /// The board has just started (ROM and boot lines). A restart drops any
+    /// command sent earlier, so the listen command must be sent again.
+    case boot
     case alert(String)
     case other
 }
@@ -44,6 +47,12 @@ enum MarauderLine: Equatable {
 enum MarauderLineParser {
     static func classify(_ line: String) -> MarauderLine {
         let text = line.lowercased()
+        if text.contains("esp-rom") || text.contains("esp-idf version") || text.hasPrefix("rst:") {
+            return .boot
+        }
+        if text.contains("sd card") || text.contains("gps baudrate") {
+            return .banner
+        }
         if text.contains("marauder") || text.contains("sniffdeauth") || text.contains("stopscan") || text.hasPrefix("starting") {
             return .banner
         }
@@ -188,6 +197,7 @@ final class FlipperSerialMonitor {
         var buffer = [UInt8](repeating: 0, count: 1024)
         var heardMarauder = false
         var reportedNoMarauder = false
+        var resendAt: Date?
 
         while !Task.isCancelled {
             let count = read(descriptor, &buffer, buffer.count)
@@ -196,6 +206,9 @@ final class FlipperSerialMonitor {
                 report(.data(bytes: count, lines: capture.isOn ? newLines : []))
                 for line in newLines {
                     switch MarauderLineParser.classify(line) {
+                    case .boot:
+                        // Wait until the burst of startup lines is over, then listen again.
+                        resendAt = Date().addingTimeInterval(4)
                     case .banner:
                         heardMarauder = true
                         report(.state(.listening))
@@ -213,6 +226,10 @@ final class FlipperSerialMonitor {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             } else {
                 break
+            }
+            if let due = resendAt, Date() >= due {
+                resendAt = nil
+                sendText(descriptor, "sniffdeauth\r\n")
             }
             if !heardMarauder && !reportedNoMarauder && Date().timeIntervalSince(started) > 6 {
                 reportedNoMarauder = true
