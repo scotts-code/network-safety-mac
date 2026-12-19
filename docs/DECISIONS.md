@@ -101,3 +101,33 @@ handling Wi-Fi passwords.
 the app. If a future macOS release lets an app rejoin a saved network after a
 deliberate disconnect, or lets a sweep listen without disassociating first,
 reconsider automatic rejoin and scheduled sweeps.
+
+## 2026-12-18: Flipper setup help and test lines
+
+**Finding.** The Flipper's USB-UART Bridge app follows the Mac's baud setting
+("Host"), so NetGuard sets 115200 itself and nothing needs changing on the
+Flipper. The first "not detected" result was because the board was still in
+bootloader mode after flashing: the Flipper kept it powered, so it needed a tap
+of RESET. A capture from a real board then gave its startup text (ROM and boot
+lines, then SD card and GPS messages). That text has no "Marauder" banner, so
+the old banner check could not recognise it.
+
+**Parser change.** ROM and boot lines are a new `boot` kind: a restart drops the
+listen command sent earlier, so after the startup burst ends the reader waits 4
+seconds and sends `sniffdeauth` again. The SD card and GPS messages count as the
+firmware answering. Tests use the captured lines.
+
+**Decision.** The popover has a "Setup and help for the Flipper" panel with the
+steps for each use, a troubleshooting list (check the baud rate first), the
+first-time install steps, and an optional "show what the board is sending" view.
+
+**Test lines.** Off by default. While on, the reader hands over the latest 12
+lines, device addresses are replaced with a placeholder, lines are shortened,
+and nothing is stored or logged. A line can still contain a network name, so the
+panel tells the person to check before sharing. The byte count is kept in
+memory either way.
+
+**Not done yet.** The alert rules are unchanged. Marauder's documentation gives
+no example output for `sniffdeauth`, so tightening them waits for a real sample
+of what the board prints after that command; the test-lines view is how to get
+one.

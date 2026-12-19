@@ -490,3 +490,114 @@ final class ShieldEvaluatorTests: XCTestCase {
         XCTAssertTrue(wired.contains("blue"))
     }
 }
+
+final class FlipperGuideTests: XCTestCase {
+    func testMaskerReplacesDeviceAddresses() {
+        let masked = MarauderLineMasker.mask("Ch: 6 BSSID: 00:00:5e:00:53:01 Client: 00-00-5E-00-53-02")
+        XCTAssertFalse(masked.contains("00:00:5e"))
+        XCTAssertFalse(masked.contains("00-00-5E"))
+        XCTAssertEqual(masked, "Ch: 6 BSSID: xx:xx:xx:xx:xx:xx Client: xx:xx:xx:xx:xx:xx")
+    }
+
+    func testMaskerDropsControlCharactersAndShortensLongLines() {
+        XCTAssertEqual(MarauderLineMasker.mask("ab\u{07}c\u{1B}d"), "abcd")
+        let long = String(repeating: "a", count: 500)
+        XCTAssertEqual(MarauderLineMasker.mask(long).count, MarauderLineMasker.maxLength)
+    }
+
+    func testDiagnosticsCountsBytesAndKeepsOnlyRecentLines() {
+        var diagnostics = FlipperDiagnostics()
+        diagnostics.record(bytes: 10, lines: [])
+        XCTAssertEqual(diagnostics.bytesReceived, 10)
+        XCTAssertTrue(diagnostics.sampleLines.isEmpty)
+
+        let many = (1...30).map { "line \($0)" }
+        diagnostics.record(bytes: 90, lines: many)
+        XCTAssertEqual(diagnostics.bytesReceived, 100)
+        XCTAssertEqual(diagnostics.sampleLines.count, FlipperDiagnostics.maxSampleLines)
+        XCTAssertEqual(diagnostics.sampleLines.last, "line 30")
+        XCTAssertEqual(diagnostics.sampleLines.first, "line 19")
+    }
+
+    func testDiagnosticsSkipsBlankLinesAndMasksAddresses() {
+        var diagnostics = FlipperDiagnostics()
+        diagnostics.record(bytes: 5, lines: ["   ", "", "Client 00:00:5e:00:53:03"])
+        XCTAssertEqual(diagnostics.sampleLines, ["Client xx:xx:xx:xx:xx:xx"])
+    }
+
+    func testClearingSamplesKeepsTheByteCount() {
+        var diagnostics = FlipperDiagnostics()
+        diagnostics.record(bytes: 7, lines: ["hello"])
+        diagnostics.clearSamples()
+        XCTAssertTrue(diagnostics.sampleLines.isEmpty)
+        XCTAssertEqual(diagnostics.bytesReceived, 7)
+    }
+
+    func testCaptureFlagStartsOffAndToggles() {
+        let flag = SampleCaptureFlag()
+        XCTAssertFalse(flag.isOn)
+        flag.isOn = true
+        XCTAssertTrue(flag.isOn)
+    }
+
+    func testGuideCoversTheKeySteps() {
+        let everyTime = FlipperGuide.everyTime.joined(separator: " ")
+        XCTAssertTrue(everyTime.contains("USB-UART Bridge"))
+        XCTAssertTrue(everyTime.contains("115200"))
+        XCTAssertTrue(everyTime.contains("Host"))
+        let trouble = FlipperGuide.trouble.joined(separator: " ")
+        XCTAssertTrue(trouble.contains("115200"))
+        XCTAssertTrue(trouble.contains("Host"))
+        XCTAssertTrue(trouble.contains("RESET"))
+        let install = FlipperGuide.install.joined(separator: " ")
+        XCTAssertTrue(install.contains("Clean install"))
+        XCTAssertTrue(install.contains("BOOT"))
+    }
+
+    func testGuideContainsNoLinksOrPersonalNames() {
+        let all = (FlipperGuide.everyTime + FlipperGuide.trouble + FlipperGuide.install
+            + [FlipperGuide.safetyNote, FlipperGuide.testLinesNote]).joined(separator: " ")
+        XCTAssertFalse(all.contains("://"))
+        XCTAssertFalse(all.contains("usbmodemflip_"))
+    }
+}
+
+final class MarauderBootTextTests: XCTestCase {
+    /// Startup text captured from a real board (no device addresses in it).
+    private let bootLines = [
+        "ESP-ROM:esp32s2-rc4-20191025",
+        "Build:Oct 25 2019",
+        "rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)",
+        "SPIWP:0xee",
+        "mode:DIO, clock div:1",
+        "load:0x3ffe6100,len:0x524",
+        "entry 0x4004c18c",
+        "ESP-IDF version is: v4.4.5",
+        "Failed to mount SD Card",
+        "SD Card NOT Supported",
+        "Could not detect GPS baudrate"
+    ]
+
+    func testStartupTextIsNeverAnAlert() {
+        for line in bootLines {
+            if case .alert = MarauderLineParser.classify(line) { XCTFail("alert on: \(line)") }
+        }
+    }
+
+    func testRomAndIdfLinesMarkARestart() {
+        XCTAssertEqual(MarauderLineParser.classify("ESP-ROM:esp32s2-rc4-20191025"), .boot)
+        XCTAssertEqual(MarauderLineParser.classify("rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)"), .boot)
+        XCTAssertEqual(MarauderLineParser.classify("ESP-IDF version is: v4.4.5"), .boot)
+    }
+
+    func testMarauderStartupLinesCountAsTheFirmwareAnswering() {
+        XCTAssertEqual(MarauderLineParser.classify("Failed to mount SD Card"), .banner)
+        XCTAssertEqual(MarauderLineParser.classify("SD Card NOT Supported"), .banner)
+        XCTAssertEqual(MarauderLineParser.classify("Could not detect GPS baudrate"), .banner)
+    }
+
+    func testOrdinaryStartupDetailsAreIgnored() {
+        XCTAssertEqual(MarauderLineParser.classify("SPIWP:0xee"), .other)
+        XCTAssertEqual(MarauderLineParser.classify("load:0x3ffe6100,len:0x524"), .other)
+    }
+}

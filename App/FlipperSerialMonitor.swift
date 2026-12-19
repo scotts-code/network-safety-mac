@@ -37,6 +37,9 @@ enum MarauderLine: Equatable {
     /// Startup text and command echoes. Never an alert, even though they
     /// contain the word "deauth".
     case banner
+    /// The board has just started (ROM and boot lines). A restart drops any
+    /// command sent earlier, so the listen command must be sent again.
+    case boot
     case alert(String)
     case other
 }
@@ -44,6 +47,12 @@ enum MarauderLine: Equatable {
 enum MarauderLineParser {
     static func classify(_ line: String) -> MarauderLine {
         let text = line.lowercased()
+        if text.contains("esp-rom") || text.contains("esp-idf version") || text.hasPrefix("rst:") {
+            return .boot
+        }
+        if text.contains("sd card") || text.contains("gps baudrate") {
+            return .banner
+        }
         if text.contains("marauder") || text.contains("sniffdeauth") || text.contains("stopscan") || text.hasPrefix("starting") {
             return .banner
         }
@@ -66,6 +75,11 @@ enum MarauderLineParser {
 final class FlipperSerialMonitor {
     var onState: ((FlipperState) -> Void)?
     var onAlert: ((String) -> Void)?
+    /// Called with fresh diagnostics, but only while the test-lines view is open.
+    var onDiagnostics: ((FlipperDiagnostics) -> Void)?
+
+    private(set) var diagnostics = FlipperDiagnostics()
+    private let captureFlag = SampleCaptureFlag()
 
     private(set) var state: FlipperState = .off {
         didSet { if state != oldValue { onState?(state) } }
@@ -79,6 +93,7 @@ final class FlipperSerialMonitor {
     private enum SessionEvent {
         case state(FlipperState)
         case alert(String)
+        case data(bytes: Int, lines: [String])
         case ended
     }
 
@@ -99,6 +114,14 @@ final class FlipperSerialMonitor {
             task = nil
             state = .off
         }
+    }
+
+    /// Turns the test-lines view on or off. Raw lines are only handed over,
+    /// and kept in memory, while it is on.
+    func setCaptureSamples(_ on: Bool) {
+        captureFlag.isOn = on
+        if on { diagnostics.clearSamples() }
+        onDiagnostics?(diagnostics)
     }
 
     /// Stops the reader. Called when the app quits.
@@ -122,8 +145,10 @@ final class FlipperSerialMonitor {
     private func poll() {
         guard enabled, task == nil, let port = Self.findPort() else { return }
         state = .connecting
+        diagnostics = FlipperDiagnostics()
+        let flag = captureFlag
         task = Task.detached { [weak self] in
-            await FlipperSerialMonitor.runSession(port: port) { event in
+            await FlipperSerialMonitor.runSession(port: port, capture: flag) { event in
                 Task { @MainActor in self?.handle(event) }
             }
         }
@@ -138,6 +163,9 @@ final class FlipperSerialMonitor {
             if alertCooldown.allow() {
                 onAlert?(message)
             }
+        case .data(let bytes, let lines):
+            diagnostics.record(bytes: bytes, lines: lines)
+            if captureFlag.isOn { onDiagnostics?(diagnostics) }
         case .ended:
             task = nil
             state = enabled ? .searching : .off
@@ -148,7 +176,7 @@ final class FlipperSerialMonitor {
 
     /// Opens the port, starts Marauder's deauth sniffer and reads lines until
     /// cancelled or the board is unplugged.
-    private nonisolated static func runSession(port: String, report: @escaping @Sendable (SessionEvent) -> Void) async {
+    private nonisolated static func runSession(port: String, capture: SampleCaptureFlag, report: @escaping @Sendable (SessionEvent) -> Void) async {
         let descriptor = Darwin.open(port, O_RDWR | O_NOCTTY | O_NONBLOCK)
         guard descriptor >= 0 else {
             report(.state(.error("Could not open the serial port (in use or no permission)")))
@@ -169,12 +197,18 @@ final class FlipperSerialMonitor {
         var buffer = [UInt8](repeating: 0, count: 1024)
         var heardMarauder = false
         var reportedNoMarauder = false
+        var resendAt: Date?
 
         while !Task.isCancelled {
             let count = read(descriptor, &buffer, buffer.count)
             if count > 0 {
-                for line in lines.append(Data(buffer[0..<count])) {
+                let newLines = lines.append(Data(buffer[0..<count]))
+                report(.data(bytes: count, lines: capture.isOn ? newLines : []))
+                for line in newLines {
                     switch MarauderLineParser.classify(line) {
+                    case .boot:
+                        // Wait until the burst of startup lines is over, then listen again.
+                        resendAt = Date().addingTimeInterval(4)
                     case .banner:
                         heardMarauder = true
                         report(.state(.listening))
@@ -192,6 +226,10 @@ final class FlipperSerialMonitor {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             } else {
                 break
+            }
+            if let due = resendAt, Date() >= due {
+                resendAt = nil
+                sendText(descriptor, "sniffdeauth\r\n")
             }
             if !heardMarauder && !reportedNoMarauder && Date().timeIntervalSince(started) > 6 {
                 reportedNoMarauder = true

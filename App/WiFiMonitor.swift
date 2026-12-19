@@ -720,6 +720,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var rate: NetworkRate?
     @Published private(set) var flipperState: FlipperState = .off
     @Published private(set) var flipperEnabled = false
+    @Published private(set) var flipperTestLinesOn = false
+    @Published private(set) var flipperDiagnostics = FlipperDiagnostics()
 
     let alerts: AlertCenter
 
@@ -769,6 +771,7 @@ final class AppModel: ObservableObject {
             self?.flipperState = state
             self?.recomputeBadge()
         }
+        flipper.onDiagnostics = { [weak self] diagnostics in self?.flipperDiagnostics = diagnostics }
         flipper.onAlert = { [weak self] message in
             self?.alerts.raise(.deauthSensor, message)
             self?.recomputeBadge()
@@ -1012,6 +1015,15 @@ final class AppModel: ObservableObject {
         flipperEnabled = on
         defaults.set(on, forKey: "netguard.flipper")
         flipper.setEnabled(on)
+        if !on { setFlipperTestLines(false) }
+    }
+
+    /// Shows or hides the sensor's recent lines (device addresses replaced).
+    /// Held in memory only while shown.
+    func setFlipperTestLines(_ on: Bool) {
+        flipperTestLinesOn = on
+        flipper.setCaptureSamples(on)
+        flipperDiagnostics = flipper.diagnostics
     }
 
     // MARK: tshark events

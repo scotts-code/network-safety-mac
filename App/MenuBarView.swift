@@ -142,6 +142,7 @@ struct MenuBarView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            FlipperHelpView()
 
             Toggle(
                 "Show network speed in menu bar",
