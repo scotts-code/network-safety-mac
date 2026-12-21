@@ -94,3 +94,26 @@ Would **not** give:
   until the filter is wanted for its own sake?
 - Does ARP watching through the packet provider fully replace the capture tool
   for the LAN guard, or only in part?
+
+## Free and open-source distribution
+
+The project is meant to be free and open source. That works for everything
+except the filter.
+
+- **Base app (no filter):** needs no paid Apple account. Anyone can build it
+  with a free Apple ID. A downloadable build that is not signed with a paid
+  account makes macOS warn the user, who must approve it by hand. Removing the
+  warning (notarization) is believed to need the paid program; verify before
+  promising it.
+- **Filter:** Apple does not allow the Network Extension capability on a free
+  account, so anyone building the filter from source needs a paid account of
+  their own. The alternative is to pay once, sign and notarize a filter build,
+  and give it away.
+- **If the membership lapses:** builds already signed are expected to keep
+  running, because the provisioning profile for a Developer ID build is valid
+  for 18 years and a lapse is not a revocation. Apple does not state this for a
+  lapse outright, so treat it as likely, not proven. No new signed builds or
+  updates are possible until the membership is renewed.
+- **Shape:** keep the filter an optional add-on. The base app stays free and
+  buildable by anyone. The filter ships as a signed download only if the fee
+  is judged worth it.

@@ -136,3 +136,11 @@ password or errors.
 without ever cutting a connection the person needs.
 
 **Status.** Idea only. Nothing built.
+
+## 2026-12-21: Filter is an optional add-on for free distribution
+
+The base app needs no paid Apple account. The network filter does, because the
+Network Extension capability is not available on a free account. So the filter
+stays optional and separate, and is documented in `docs/NETWORK_FILTER_SCOPE.md`
+under "Free and open-source distribution". Revisit when there is a client who
+needs it.
