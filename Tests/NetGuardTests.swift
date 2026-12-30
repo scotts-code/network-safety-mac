@@ -490,3 +490,24 @@ final class ShieldEvaluatorTests: XCTestCase {
         XCTAssertTrue(wired.contains("blue"))
     }
 }
+
+
+final class FlipperPortSearchTests: XCTestCase {
+    func testFindsTheFlipperBridgePort() {
+        let names = ["console", "cu.Bluetooth-Incoming-Port", "cu.usbmodemflip_Example", "tty.usbmodemflip_Example"]
+        XCTAssertEqual(FlipperSerialMonitor.port(in: names), "/dev/cu.usbmodemflip_Example")
+    }
+
+    func testIgnoresOtherUSBSerialDevices() {
+        XCTAssertNil(FlipperSerialMonitor.port(in: ["cu.usbmodem01", "cu.usbmodem0000", "cu.usbserial-0001"]))
+    }
+
+    func testPrefersTheFlipperWhenOtherDevicesArePresent() {
+        let names = ["cu.usbmodem01", "cu.usbmodemflip_Name"]
+        XCTAssertEqual(FlipperSerialMonitor.port(in: names), "/dev/cu.usbmodemflip_Name")
+    }
+
+    func testNoDevicesMeansNoPort() {
+        XCTAssertNil(FlipperSerialMonitor.port(in: []))
+    }
+}

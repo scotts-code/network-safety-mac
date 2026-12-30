@@ -144,3 +144,14 @@ Network Extension capability is not available on a free account. So the filter
 stays optional and separate, and is documented in `docs/NETWORK_FILTER_SCOPE.md`
 under "Free and open-source distribution". Revisit when there is a client who
 needs it.
+
+## 2026-12-30: The Flipper search only opens the Flipper's own port
+
+The monitor used to fall back to the first `cu.usbmodem*` device when no
+`cu.usbmodemflip_*` port was present. That could open lab gear, a 3D printer or
+a debug probe, which many boards reset when opened, and then send it
+`sniffdeauth`. A device that only echoed text would also have been shown as
+"Listening". The fallback is removed: only the Flipper's USB-UART bridge port
+name is used. If a future firmware names the port differently, the port list in
+the help text is where to look, and the search can be widened deliberately.
+Found in the 2026-12-30 code review.

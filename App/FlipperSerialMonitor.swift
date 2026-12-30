@@ -110,12 +110,18 @@ final class FlipperSerialMonitor {
         task = nil
     }
 
-    /// Finds the board: `/dev/cu.usbmodemflip_*` first, then `/dev/cu.usbmodem*`.
+    /// Finds the board: only `/dev/cu.usbmodemflip_*`, the name the Flipper's
+    /// USB-UART bridge gives its port. Any other USB serial device is left
+    /// alone, because opening a port can reset a board and NetGuard sends it a
+    /// command.
     static func findPort() -> String? {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: "/dev") else { return nil }
-        let flipper = names.filter { $0.hasPrefix("cu.usbmodemflip_") }.sorted()
-        let generic = names.filter { $0.hasPrefix("cu.usbmodem") }.sorted()
-        guard let name = flipper.first ?? generic.first else { return nil }
+        return port(in: names)
+    }
+
+    /// The pure part of `findPort`, so it can be tested with a list of names.
+    nonisolated static func port(in deviceNames: [String]) -> String? {
+        guard let name = deviceNames.filter({ $0.hasPrefix("cu.usbmodemflip_") }).sorted().first else { return nil }
         return "/dev/" + name
     }
 
