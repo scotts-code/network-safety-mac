@@ -465,6 +465,13 @@ struct SweepSummary: Equatable {
         deauthCount >= Self.deauthAlertThreshold || !rogueSSIDs.isEmpty
     }
 
+    /// True when the sweep heard nothing at all. Silence is not an all-clear:
+    /// it usually means the capture never attached, so it must not be shown as
+    /// a clean result.
+    var isInconclusive: Bool {
+        beaconCount == 0 && deauthCount == 0 && rogueSSIDs.isEmpty
+    }
+
     var message: String {
         var parts = ["\(deauthCount) deauthentication \(deauthCount == 1 ? "frame" : "frames"), \(beaconCount) \(beaconCount == 1 ? "beacon" : "beacons") heard."]
         if !rogueSSIDs.isEmpty {
@@ -1093,6 +1100,10 @@ final class AppModel: ObservableObject {
                 return
             }
             let summary = SweepAnalyzer.analyze(lines: run.lines, watchedSSIDs: watched, knownBSSIDs: known)
+            if summary.isInconclusive {
+                sweepState = .failed("The sweep heard no Wi-Fi signals, so it cannot say the air is clear. Try it again.")
+                return
+            }
             sweepState = .finished(summary)
             sweepOutcome = SweepOutcome(date: Date(), foundThreat: summary.isThreat)
             if summary.deauthCount >= SweepSummary.deauthAlertThreshold {

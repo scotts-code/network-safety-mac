@@ -144,3 +144,13 @@ Network Extension capability is not available on a free account. So the filter
 stays optional and separate, and is documented in `docs/NETWORK_FILTER_SCOPE.md`
 under "Free and open-source distribution". Revisit when there is a client who
 needs it.
+
+## 2026-12-30: A silent sweep is "inconclusive", never "clean"
+
+A sweep that heard no beacons and no deauthentication frames used to finish as
+"0 frames, 0 beacons, no unknown access points" and set the shield's one-hour
+all-clear. An earlier bug showed the way this happens: the capture stays
+attached to the network and hears nothing. Now a sweep with no frames at all
+ends as a failure ("heard no Wi-Fi signals, cannot say the air is clear") and
+records no outcome. A sweep that hears deauthentication frames still counts,
+even with no beacons. Found in the 2026-12-30 code review.

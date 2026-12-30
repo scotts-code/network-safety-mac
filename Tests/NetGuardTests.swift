@@ -265,6 +265,24 @@ final class SweepAnalyzerTests: XCTestCase {
         XCTAssertFalse(summary.isThreat)
     }
 
+    func testSilenceIsInconclusiveNotClean() {
+        let empty = SweepAnalyzer.analyze(lines: [], watchedSSIDs: ["ExampleNet"], knownBSSIDs: [apOne])
+        XCTAssertTrue(empty.isInconclusive)
+        XCTAssertFalse(empty.isThreat)
+
+        let junk = SweepAnalyzer.analyze(lines: ["garbage", ""], watchedSSIDs: ["ExampleNet"], knownBSSIDs: [apOne])
+        XCTAssertTrue(junk.isInconclusive)
+    }
+
+    func testHearingBeaconsOrDeauthIsConclusive() {
+        let quiet = SweepAnalyzer.analyze(lines: ["0x0008|\(apOne)|ExampleNet"], watchedSSIDs: ["ExampleNet"], knownBSSIDs: [apOne])
+        XCTAssertFalse(quiet.isInconclusive)
+
+        let attack = SweepAnalyzer.analyze(lines: Array(repeating: "0x000c|\(apOne)|", count: 12), watchedSSIDs: [], knownBSSIDs: [apOne])
+        XCTAssertFalse(attack.isInconclusive)
+        XCTAssertTrue(attack.isThreat)
+    }
+
     func testSubtypeParsing() {
         XCTAssertEqual(SweepAnalyzer.parseSubtype("0x000c"), 12)
         XCTAssertEqual(SweepAnalyzer.parseSubtype("0x0008"), 8)
