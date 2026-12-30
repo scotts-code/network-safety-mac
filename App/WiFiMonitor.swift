@@ -640,6 +640,12 @@ final class WiFiMonitor {
         return interface.powerOn()
     }
 
+    /// Switches Wi-Fi off without waiting. Used when the app quits in the
+    /// middle of a sweep that had turned Wi-Fi on.
+    func switchOffNow() {
+        try? CWWiFiClient.shared().interface()?.setPower(false)
+    }
+
     func switchOff() async {
         guard let interface = CWWiFiClient.shared().interface() else { return }
         await setPower(false, on: interface)
@@ -687,6 +693,19 @@ struct ReconnectResult {
 }
 
 // MARK: - App model
+
+/// Remembers that a sweep switched Wi-Fi on because it was off before. Stored
+/// so a quit or crash in the middle of a sweep can be put right: a clean quit
+/// switches Wi-Fi back off, and the next launch tells the person if a crash
+/// left it on.
+struct SweepPowerMarker {
+    static let key = "netguard.sweepTurnedWiFiOn"
+    let defaults: UserDefaults
+
+    var isSet: Bool { defaults.bool(forKey: Self.key) }
+    func set() { defaults.set(true, forKey: Self.key) }
+    func clear() { defaults.removeObject(forKey: Self.key) }
+}
 
 enum SweepState: Equatable {
     case idle
@@ -774,6 +793,17 @@ final class AppModel: ObservableObject {
             self?.recomputeBadge()
         }
 
+        // A leftover marker means the last run ended in the middle of a sweep
+        // that had switched Wi-Fi on. Do not switch it off here: the person
+        // may be using it by now. Just say so.
+        let marker = SweepPowerMarker(defaults: defaults)
+        if marker.isSet {
+            marker.clear()
+            if CWWiFiClient.shared().interface()?.powerOn() == true {
+                reconnectNotice = "NetGuard was closed during a sweep. Wi-Fi was off before the sweep, so it may have been left on. Switch it off in the Wi-Fi menu if you want it off."
+            }
+        }
+
         wifi.start()
 
         if defaults.bool(forKey: "netguard.lanGuard") {
@@ -790,6 +820,12 @@ final class AppModel: ObservableObject {
     /// Stops every child process. Called when the app quits.
     func shutdown() {
         sweepTask?.cancel()
+        // A sweep that turned Wi-Fi on must not leave it on when the app quits.
+        let marker = SweepPowerMarker(defaults: defaults)
+        if marker.isSet {
+            wifi.switchOffNow()
+            marker.clear()
+        }
         attentionTask?.cancel()
         rateTask?.cancel()
         tshark.terminateAll()
@@ -1056,8 +1092,11 @@ final class AppModel: ObservableObject {
             if lanGuardOn { tshark.stopLANGuard() }
             sweepState = .running(secondsLeft: seconds)
 
+            let marker = SweepPowerMarker(defaults: defaults)
             if wifiWasOff {
+                marker.set()
                 guard await wifi.switchOn() else {
+                    marker.clear()
                     sweepState = .failed("NetGuard could not switch Wi-Fi on. Turn Wi-Fi on in the menu bar and try again.")
                     return
                 }
@@ -1078,6 +1117,7 @@ final class AppModel: ObservableObject {
             sweepState = .restoring
             if wifiWasOff {
                 await wifi.switchOff()
+                marker.clear()
             } else {
                 let result = await wifi.reconnect(to: ssidBefore)
                 if !result.connected {

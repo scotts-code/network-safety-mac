@@ -490,3 +490,25 @@ final class ShieldEvaluatorTests: XCTestCase {
         XCTAssertTrue(wired.contains("blue"))
     }
 }
+
+
+final class SweepPowerMarkerTests: XCTestCase {
+    private func freshDefaults() -> UserDefaults {
+        let name = "NetGuardTests.sweepMarker.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    func testStartsClear() {
+        XCTAssertFalse(SweepPowerMarker(defaults: freshDefaults()).isSet)
+    }
+
+    func testSurvivesARelaunchUntilCleared() {
+        let defaults = freshDefaults()
+        SweepPowerMarker(defaults: defaults).set()
+        XCTAssertTrue(SweepPowerMarker(defaults: defaults).isSet)
+        SweepPowerMarker(defaults: defaults).clear()
+        XCTAssertFalse(SweepPowerMarker(defaults: defaults).isSet)
+    }
+}

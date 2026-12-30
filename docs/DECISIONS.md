@@ -144,3 +144,23 @@ Network Extension capability is not available on a free account. So the filter
 stays optional and separate, and is documented in `docs/NETWORK_FILTER_SCOPE.md`
 under "Free and open-source distribution". Revisit when there is a client who
 needs it.
+
+## 2026-12-30: Quitting mid-sweep puts Wi-Fi back
+
+If Wi-Fi was off before a sweep, the sweep switches it on to listen and off
+again afterwards. Quitting or crashing in between left the radio on. Now:
+
+- A small stored marker records that the sweep turned Wi-Fi on, and is cleared
+  once Wi-Fi is switched back off.
+- A clean quit with the marker set switches Wi-Fi off straight away.
+- After a crash the marker is still set at the next launch. NetGuard does not
+  switch Wi-Fi off then, because the person may be using it by now. If Wi-Fi is
+  on, the popover says the last run ended mid-sweep and Wi-Fi may have been
+  left on.
+
+If Wi-Fi was already on before the sweep, nothing needs restoring: macOS does
+not let an app rejoin the network, so the permanent manual reconnect notice
+applies (see "Manual Wi-Fi reconnect after a sweep is permanent"). Found in the
+2026-12-30 code review. Not covered here: a hung sweep (finding S7) and whether
+the interface stays in monitor mode after a hard kill, which needs testing on a
+Mac.
