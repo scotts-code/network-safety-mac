@@ -1032,6 +1032,20 @@ final class AppModel: ObservableObject {
 
     // MARK: RF airwave sweep
 
+    /// Puts LAN Guard back after a sweep, but only when it can really watch:
+    /// Wi-Fi must be connected. Otherwise the switch is turned off with a
+    /// notice, so the screen never says "on" while nothing is capturing.
+    private func restoreLANGuard(wasOn: Bool, interface: String, wifiConnected: Bool) {
+        guard wasOn else { return }
+        if wifiConnected {
+            tshark.startLANGuard(interface: interface)
+        } else {
+            lanGuardOn = false
+            defaults.set(false, forKey: "netguard.lanGuard")
+            lanGuardNotice = "LAN Guard was paused for the sweep and is off because Wi-Fi is not connected. Turn it on again once you are connected."
+        }
+    }
+
     /// Pauses Wi-Fi for 30 seconds, listens in monitor mode, then puts Wi-Fi
     /// back as it was: reconnected if it was connected, switched off again if
     /// it was off.
@@ -1048,7 +1062,7 @@ final class AppModel: ObservableObject {
         let interface = live.interfaceName
         let seconds = 30
         let wifiWasOff = !live.poweredOn
-        let resumeLANGuard = lanGuardOn && !wifiWasOff
+        let lanGuardWasOn = lanGuardOn
         let ssidBefore = live.ssid
 
         sweepTask = Task { @MainActor [self] in
@@ -1058,6 +1072,7 @@ final class AppModel: ObservableObject {
 
             if wifiWasOff {
                 guard await wifi.switchOn() else {
+                    restoreLANGuard(wasOn: lanGuardWasOn, interface: interface, wifiConnected: false)
                     sweepState = .failed("NetGuard could not switch Wi-Fi on. Turn Wi-Fi on in the menu bar and try again.")
                     return
                 }
@@ -1076,17 +1091,19 @@ final class AppModel: ObservableObject {
             ticker.cancel()
 
             sweepState = .restoring
+            var wifiConnected = false
             if wifiWasOff {
                 await wifi.switchOff()
             } else {
                 let result = await wifi.reconnect(to: ssidBefore)
+                wifiConnected = result.connected
                 if !result.connected {
                     reconnectNotice = "Wi-Fi is not connected. macOS does not let apps rejoin for you after a sweep. Choose your network in the Wi-Fi menu in the menu bar."
                 } else if let before = ssidBefore, let now = snapshot.ssid, before != now {
                     reconnectNotice = "Wi-Fi rejoined a different saved network than before."
                 }
             }
-            if resumeLANGuard { tshark.startLANGuard(interface: interface) }
+            restoreLANGuard(wasOn: lanGuardWasOn, interface: interface, wifiConnected: wifiConnected)
 
             if let problem = run.errorText, run.lines.isEmpty {
                 sweepState = .failed(problem)
