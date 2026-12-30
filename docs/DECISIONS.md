@@ -144,3 +144,20 @@ Network Extension capability is not available on a free account. So the filter
 stays optional and separate, and is documented in `docs/NETWORK_FILTER_SCOPE.md`
 under "Free and open-source distribution". Revisit when there is a client who
 needs it.
+
+## 2026-12-30: The shield only counts what is proven to be watching
+
+Two ways the shield could turn green while nothing was watching:
+
+- LAN Guard after a sweep. A sweep stops LAN Guard. If Wi-Fi was off before the
+  sweep, or could not be switched on, or did not reconnect, LAN Guard was never
+  restarted but the switch still showed on. Now every sweep exit path either
+  restarts it (Wi-Fi connected) or turns it off with a notice.
+- The Flipper sensor. "Listening" is set when the board sends any text,
+  including an echo or boot banner, and the real `sniffdeauth` output has not
+  been captured. Until a real sample confirms the start line, the Flipper does
+  not count toward the green "watching" state. It still shows its own status
+  and still raises alerts. **Revisit** after the hardware test: count it again
+  when "listening" is set only by a confirmed start line.
+
+Found in the 2026-12-30 code review.

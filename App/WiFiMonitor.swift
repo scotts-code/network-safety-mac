@@ -912,10 +912,13 @@ final class AppModel: ObservableObject {
         noteNewThreatAlert()
     }
 
-    /// True while LAN Guard is running on a connected Wi-Fi link, or the
-    /// Flipper sensor is listening.
+    /// True while LAN Guard is running on a connected Wi-Fi link. The Flipper
+    /// sensor does not count yet: its "listening" state is set by any text the
+    /// board sends, and the real `sniffdeauth` output has not been captured, so
+    /// it cannot prove the sniffer is running. Count it again once a real
+    /// sample confirms the start line (see docs/DECISIONS.md, 2026-12-30).
     private var isWatching: Bool {
-        (lanGuardOn && snapshot.poweredOn && snapshot.connected) || (flipperEnabled && flipperState == .listening)
+        lanGuardOn && snapshot.poweredOn && snapshot.connected
     }
 
     /// A new threat alert makes the red !! flash for 20 seconds. Poor
